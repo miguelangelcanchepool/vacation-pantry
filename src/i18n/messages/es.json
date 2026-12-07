@@ -1,0 +1,242 @@
+{
+  "Metadata": {
+    "title": "Vacation Pantry · Tu súper para tus vacaciones en Isla Mujeres",
+    "description": "Supermercado digital: arma tu propia despensa, producto por producto, antes de llegar a Isla Mujeres."
+  },
+  "Header": {
+    "home": "Vacation Pantry, inicio",
+    "nav": "Navegación principal",
+    "menu": "Menú",
+    "categories": "Categorías",
+    "bestSellers": "Más vendidos",
+    "howItWorks": "Cómo funciona",
+    "benefits": "Beneficios",
+    "cta": "Empezar a comprar"
+  },
+  "Hero": {
+    "eyebrow": "Supermercado digital · Isla Mujeres",
+    "title": "Tus vacaciones, tu súper, a tu manera.",
+    "subtitle": "Elige producto por producto y arma tu propia despensa antes de llegar a Isla Mujeres. Tú decides qué y cuánto; nosotros nos encargamos del súper.",
+    "primary": "Empezar a comprar",
+    "secondary": "Cómo funciona",
+    "imageAlt": "Cocina de una villa abierta a un jardín tropical, con luz cálida de atardecer",
+    "notice": "La tienda en línea está en versión de demostración: precios ficticios y sin pedidos reales."
+  },
+  "Categories": {
+    "eyebrow": "Categorías",
+    "title": "Todo el súper, por pasillos",
+    "intro": "Explora las categorías y elige solo lo que necesitas para tu estancia.",
+    "shopCategory": "Ver productos"
+  },
+  "HomeProducts": {
+    "label": "Productos destacados",
+    "cta": "Ver toda la tienda"
+  },
+  "HowItWorks": {
+    "eyebrow": "Cómo funciona",
+    "title": "Tu despensa, en cuatro pasos",
+    "steps": {
+      "one": {
+        "title": "Explora las categorías",
+        "description": "Frutas, panadería, carnes, bebidas y más, en español o en inglés."
+      },
+      "two": {
+        "title": "Arma tu despensa",
+        "description": "Elige cada producto y la cantidad que necesitas. Nada de paquetes: solo lo que tú quieres."
+      },
+      "three": {
+        "title": "Cuéntanos de tu estancia",
+        "description": "Tus fechas, tu alojamiento y el día y horario de entrega que prefieras."
+      },
+      "four": {
+        "title": "Llega y disfruta",
+        "description": "Tus vacaciones empiezan con el súper resuelto."
+      }
+    }
+  },
+  "Benefits": {
+    "eyebrow": "Por qué Vacation Pantry",
+    "title": "Pensado para quien viene a descansar",
+    "imageAlt": "Frutas tropicales frescas sobre una mesa clara",
+    "items": {
+      "time": {
+        "title": "Más tiempo para ti",
+        "description": "Sin filas ni vueltas al súper el primer día de tus vacaciones."
+      },
+      "fresh": {
+        "title": "Productos elegidos con cuidado",
+        "description": "Preparamos cada pedido revisando frescura y calidad."
+      },
+      "planned": {
+        "title": "Planea desde antes de viajar",
+        "description": "Resuelve la despensa con anticipación y llega sin pendientes."
+      },
+      "bilingual": {
+        "title": "En español y en inglés",
+        "description": "Toda la tienda está disponible en tu idioma."
+      }
+    }
+  },
+  "PartnerVillas": {
+    "eyebrow": "Villas aliadas",
+    "title": "Nuestras villas aliadas",
+    "intro": "Disfruta de una llegada sin complicaciones. Descubre las propiedades que colaboran con Vacation Pantry para que tu estancia sea aún más cómoda.",
+    "demoBadge": "Villa de ejemplo",
+    "demoNote": "Villas de ejemplo para la demostración: todavía no hay alianzas confirmadas.",
+    "visit": "Conocer la villa"
+  },
+  "Footer": {
+    "tagline": "Supermercado digital para huéspedes de vacaciones en Isla Mujeres. Tus vacaciones, tu súper, a tu manera.",
+    "shopTitle": "Tienda",
+    "checkout": "Finalizar compra",
+    "exploreTitle": "Explora",
+    "languageTitle": "Idioma",
+    "notice": "La tienda en línea está en versión de demostración: precios ficticios y sin pedidos reales.",
+    "rights": "Vacation Pantry. Todos los derechos reservados.",
+    "photos": "Fotografías ilustrativas: Unsplash."
+  },
+  "Store": {
+    "demoBanner": "Tienda de demostración · Precios ficticios · No se procesan pagos ni se crean pedidos reales",
+    "demoPrice": "Demo",
+    "navLabel": "Navegación de la tienda",
+    "shop": "Tienda",
+    "myPantry": "Mi despensa",
+    "cartLabel": "Mi despensa: {count, plural, =0 {vacía} one {# artículo} other {# artículos}}",
+    "quantity": "Cantidad",
+    "decrease": "Quitar uno",
+    "increase": "Agregar uno",
+    "addToCart": "Agregar",
+    "added": "Agregado ✓",
+    "inPantry": "{count, plural, one {# en tu despensa} other {# en tu despensa}}",
+    "bestSellerBadge": "Más vendido",
+    "pantryBarTitle": "Tu despensa",
+    "pantryBarItems": "{count, plural, one {# artículo} other {# artículos}}",
+    "pantryBarCta": "Ver despensa"
+  },
+  "Catalog": {
+    "searchLabel": "Buscar productos",
+    "searchPlaceholder": "Buscar mango, café, protector solar…",
+    "results": "{count, plural, =0 {Sin resultados} one {# producto} other {# productos}}",
+    "totalProducts": "{count} productos en la tienda",
+    "categoriesLabel": "Categorías",
+    "all": "Todo",
+    "noResults": "No encontramos productos con esos filtros.",
+    "clearFilters": "Ver toda la tienda",
+    "searchResults": "Resultados para “{query}”",
+    "demoSelection": "Selección de demostración",
+    "sections": {
+      "bestSeller": {
+        "eyebrow": "Lo que más se pide",
+        "title": "Más vendidos"
+      },
+      "recommended": {
+        "eyebrow": "Para la playa y la casa",
+        "title": "Recomendados para tu estancia"
+      },
+      "popular": {
+        "eyebrow": "Favoritos de los huéspedes",
+        "title": "Productos populares"
+      },
+      "featured": {
+        "eyebrow": "Selección especial",
+        "title": "Destacados"
+      }
+    },
+    "aisleEyebrow": "Pasillos",
+    "aisleTitle": "Compra por categoría",
+    "seeAll": "Ver los {count}",
+    "previous": "Anteriores",
+    "next": "Siguientes"
+  },
+  "Shop": {
+    "metaTitle": "Tienda",
+    "eyebrow": "Supermercado digital",
+    "title": "Arma tu despensa, producto por producto.",
+    "intro": "Explora las categorías, elige cantidades y revisa tu despensa cuando quieras. Tus vacaciones, tu súper, a tu manera.",
+    "catalogLabel": "Catálogo de productos"
+  },
+  "Product": {
+    "breadcrumb": "Ruta de navegación",
+    "deliveryNoteTitle": "Entrega en tu alojamiento",
+    "deliveryNote": "Agrega este producto a tu despensa. Al finalizar la compra nos indicas tus fechas, tu alojamiento y el horario de entrega que prefieras.",
+    "related": "También te puede interesar"
+  },
+  "Cart": {
+    "eyebrow": "Carrito",
+    "title": "Tu despensa",
+    "emptyTitle": "Tu despensa está vacía",
+    "emptyText": "Explora la tienda y agrega los productos que quieras encontrar al llegar.",
+    "goShop": "Ir a la tienda",
+    "itemsTitle": "{count, plural, one {# artículo} other {# artículos}}",
+    "keepShopping": "Seguir comprando",
+    "each": "c/u",
+    "quantityFor": "Cantidad de {name}",
+    "removeItem": "Eliminar {name}",
+    "remove": "Eliminar",
+    "summary": "Resumen",
+    "subtotal": "Subtotal",
+    "delivery": "Entrega",
+    "deliveryPending": "Por definir",
+    "demoTotal": "Total de demostración",
+    "demoNote": "Precios ficticios. La tarifa de entrega aún no está definida y no se incluye.",
+    "checkout": "Continuar al checkout"
+  },
+  "Checkout": {
+    "eyebrow": "Demostración",
+    "title": "Finalizar compra",
+    "intro": "Recorrido de compra de demostración: no se procesa ningún pago, no se crea ningún pedido y los datos no se envían.",
+    "emptyTitle": "Tu despensa está vacía",
+    "emptyText": "Agrega productos desde la tienda para continuar.",
+    "goShop": "Ir a la tienda",
+    "contactTitle": "Datos de contacto",
+    "name": "Nombre completo",
+    "email": "Correo electrónico",
+    "phone": "Teléfono",
+    "stayTitle": "Tu estancia",
+    "property": "Alojamiento",
+    "propertyPlaceholder": "Nombre de la casa, villa, hotel o departamento",
+    "address": "Dirección",
+    "arrivalDate": "Fecha de llegada",
+    "arrivalTime": "Hora estimada de llegada",
+    "departureDate": "Fecha de salida",
+    "guests": "Número de huéspedes",
+    "accessNotes": "Instrucciones para la entrega",
+    "accessPlaceholder": "Contacto del anfitrión, recepción, código de acceso, referencias…",
+    "scheduleTitle": "Fecha y horario de entrega",
+    "scheduleIntro": "Elige cuándo prefieres recibir tu despensa.",
+    "deliveryDate": "Fecha de entrega",
+    "slot": "Franja horaria",
+    "slots": {
+      "morning": "Mañana",
+      "midday": "Mediodía",
+      "afternoon": "Tarde"
+    },
+    "slotsDemo": "Franjas de demostración: los horarios reales aún no están definidos.",
+    "paymentTitle": "Pago",
+    "paymentDemo": "El pago no está disponible en esta demostración. El método de pago se definirá más adelante; aquí no se solicita ni se procesa ningún dato de tarjeta.",
+    "acknowledge": "Entiendo que esto es una demostración y que no se creará un pedido real.",
+    "summary": "Tu despensa",
+    "editPantry": "Editar",
+    "subtotal": "Subtotal",
+    "deliveryFee": "Entrega",
+    "deliveryPending": "Por definir",
+    "demoTotal": "Total de demostración",
+    "submit": "Confirmar pedido de demostración",
+    "submitNote": "No se realizará ningún cargo.",
+    "doneBadge": "Demostración",
+    "doneTitle": "Recorrido de compra completado",
+    "doneText": "Esto fue una demostración: no se procesó ningún pago, no se creó ningún pedido y tus datos no se enviaron ni se guardaron.",
+    "donePantry": "Tu despensa",
+    "backToShop": "Volver a la tienda",
+    "backHome": "Volver al inicio"
+  },
+  "LocaleSwitcher": {
+    "label": "Idioma",
+    "es": "Español",
+    "en": "English"
+  },
+  "NotFound": {
+    "title": "Página no encontrada",
+    "back": "Volver al inicio"
+  }
+}

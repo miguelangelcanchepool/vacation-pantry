@@ -1,0 +1,242 @@
+{
+  "Metadata": {
+    "title": "Vacation Pantry · Your vacation groceries in Isla Mujeres",
+    "description": "A digital grocery store: build your own pantry, item by item, before you arrive in Isla Mujeres."
+  },
+  "Header": {
+    "home": "Vacation Pantry, home",
+    "nav": "Main navigation",
+    "menu": "Menu",
+    "categories": "Categories",
+    "bestSellers": "Best sellers",
+    "howItWorks": "How it works",
+    "benefits": "Benefits",
+    "cta": "Start shopping"
+  },
+  "Hero": {
+    "eyebrow": "Digital grocery store · Isla Mujeres",
+    "title": "Your vacation, your groceries, your way.",
+    "subtitle": "Pick item by item and build your own pantry before you arrive in Isla Mujeres. You choose what and how much; we take care of the grocery run.",
+    "primary": "Start shopping",
+    "secondary": "How it works",
+    "imageAlt": "A villa kitchen opening onto a tropical garden in warm evening light",
+    "notice": "The online store is a demo: sample prices and no real orders."
+  },
+  "Categories": {
+    "eyebrow": "Categories",
+    "title": "The whole grocery store, aisle by aisle",
+    "intro": "Browse the categories and pick only what you need for your stay.",
+    "shopCategory": "Shop now"
+  },
+  "HomeProducts": {
+    "label": "Featured products",
+    "cta": "Browse the whole store"
+  },
+  "HowItWorks": {
+    "eyebrow": "How it works",
+    "title": "Your pantry in four steps",
+    "steps": {
+      "one": {
+        "title": "Browse the categories",
+        "description": "Fruit, bakery, meat, drinks and more, in English or Spanish."
+      },
+      "two": {
+        "title": "Build your pantry",
+        "description": "Choose every product and the quantity you need. No bundles: just what you want."
+      },
+      "three": {
+        "title": "Tell us about your stay",
+        "description": "Your dates, where you're staying and your preferred delivery day and time."
+      },
+      "four": {
+        "title": "Arrive and enjoy",
+        "description": "Your vacation starts with the groceries taken care of."
+      }
+    }
+  },
+  "Benefits": {
+    "eyebrow": "Why Vacation Pantry",
+    "title": "Made for people who came to relax",
+    "imageAlt": "Fresh tropical fruit on a light table",
+    "items": {
+      "time": {
+        "title": "More time for you",
+        "description": "No lines and no grocery runs on the first day of your vacation."
+      },
+      "fresh": {
+        "title": "Carefully chosen products",
+        "description": "We check freshness and quality as we prepare every order."
+      },
+      "planned": {
+        "title": "Plan before you travel",
+        "description": "Sort out your groceries ahead of time and arrive with nothing to do."
+      },
+      "bilingual": {
+        "title": "In English and Spanish",
+        "description": "The whole store is available in your language."
+      }
+    }
+  },
+  "PartnerVillas": {
+    "eyebrow": "Partner villas",
+    "title": "Our Partner Villas",
+    "intro": "Enjoy a seamless arrival. Discover the beautiful properties that work with Vacation Pantry to make your stay even more comfortable.",
+    "demoBadge": "Sample villa",
+    "demoNote": "Sample villas for this demo: no partnerships have been confirmed yet.",
+    "visit": "Visit the villa"
+  },
+  "Footer": {
+    "tagline": "A digital grocery store for vacation guests in Isla Mujeres. Your vacation, your groceries, your way.",
+    "shopTitle": "Shop",
+    "checkout": "Checkout",
+    "exploreTitle": "Explore",
+    "languageTitle": "Language",
+    "notice": "The online store is a demo: sample prices and no real orders.",
+    "rights": "Vacation Pantry. All rights reserved.",
+    "photos": "Illustrative photos: Unsplash."
+  },
+  "Store": {
+    "demoBanner": "Demo store · Sample prices · No payments are processed and no real orders are created",
+    "demoPrice": "Demo",
+    "navLabel": "Store navigation",
+    "shop": "Shop",
+    "myPantry": "My pantry",
+    "cartLabel": "My pantry: {count, plural, =0 {empty} one {# item} other {# items}}",
+    "quantity": "Quantity",
+    "decrease": "Remove one",
+    "increase": "Add one",
+    "addToCart": "Add",
+    "added": "Added ✓",
+    "inPantry": "{count, plural, one {# in your pantry} other {# in your pantry}}",
+    "bestSellerBadge": "Best seller",
+    "pantryBarTitle": "Your pantry",
+    "pantryBarItems": "{count, plural, one {# item} other {# items}}",
+    "pantryBarCta": "View pantry"
+  },
+  "Catalog": {
+    "searchLabel": "Search products",
+    "searchPlaceholder": "Search mango, coffee, sunscreen…",
+    "results": "{count, plural, =0 {No results} one {# product} other {# products}}",
+    "totalProducts": "{count} products in the store",
+    "categoriesLabel": "Categories",
+    "all": "All",
+    "noResults": "We couldn't find products matching those filters.",
+    "clearFilters": "Browse the whole store",
+    "searchResults": "Results for “{query}”",
+    "demoSelection": "Demo selection",
+    "sections": {
+      "bestSeller": {
+        "eyebrow": "Most ordered",
+        "title": "Best Sellers"
+      },
+      "recommended": {
+        "eyebrow": "For the beach and the house",
+        "title": "Recommended for Your Stay"
+      },
+      "popular": {
+        "eyebrow": "Guest favorites",
+        "title": "Popular Products"
+      },
+      "featured": {
+        "eyebrow": "Special selection",
+        "title": "Featured Products"
+      }
+    },
+    "aisleEyebrow": "Aisles",
+    "aisleTitle": "Shop by category",
+    "seeAll": "See all {count}",
+    "previous": "Previous",
+    "next": "Next"
+  },
+  "Shop": {
+    "metaTitle": "Shop",
+    "eyebrow": "Digital grocery store",
+    "title": "Build your pantry, item by item.",
+    "intro": "Browse the categories, choose quantities and check your pantry anytime. Your vacation, your groceries, your way.",
+    "catalogLabel": "Product catalog"
+  },
+  "Product": {
+    "breadcrumb": "Breadcrumb",
+    "deliveryNoteTitle": "Delivered to your rental",
+    "deliveryNote": "Add this product to your pantry. At checkout, tell us your dates, where you're staying and your preferred delivery time.",
+    "related": "You might also like"
+  },
+  "Cart": {
+    "eyebrow": "Cart",
+    "title": "Your pantry",
+    "emptyTitle": "Your pantry is empty",
+    "emptyText": "Browse the store and add the products you'd like waiting for you.",
+    "goShop": "Go to the shop",
+    "itemsTitle": "{count, plural, one {# item} other {# items}}",
+    "keepShopping": "Keep shopping",
+    "each": "each",
+    "quantityFor": "Quantity of {name}",
+    "removeItem": "Remove {name}",
+    "remove": "Remove",
+    "summary": "Summary",
+    "subtotal": "Subtotal",
+    "delivery": "Delivery",
+    "deliveryPending": "To be defined",
+    "demoTotal": "Demo total",
+    "demoNote": "Sample prices. The delivery fee hasn't been defined yet and isn't included.",
+    "checkout": "Continue to checkout"
+  },
+  "Checkout": {
+    "eyebrow": "Demo",
+    "title": "Checkout",
+    "intro": "Demo checkout: no payment is processed, no order is created and your details are not sent.",
+    "emptyTitle": "Your pantry is empty",
+    "emptyText": "Add products from the shop to continue.",
+    "goShop": "Go to the shop",
+    "contactTitle": "Contact details",
+    "name": "Full name",
+    "email": "Email",
+    "phone": "Phone",
+    "stayTitle": "Your stay",
+    "property": "Accommodation",
+    "propertyPlaceholder": "Name of the house, villa, hotel or apartment",
+    "address": "Address",
+    "arrivalDate": "Arrival date",
+    "arrivalTime": "Estimated arrival time",
+    "departureDate": "Departure date",
+    "guests": "Number of guests",
+    "accessNotes": "Delivery instructions",
+    "accessPlaceholder": "Host contact, front desk, access code, landmarks…",
+    "scheduleTitle": "Delivery date and time",
+    "scheduleIntro": "Choose when you'd like to receive your pantry.",
+    "deliveryDate": "Delivery date",
+    "slot": "Time slot",
+    "slots": {
+      "morning": "Morning",
+      "midday": "Midday",
+      "afternoon": "Afternoon"
+    },
+    "slotsDemo": "Demo time slots: actual delivery times haven't been defined yet.",
+    "paymentTitle": "Payment",
+    "paymentDemo": "Payment isn't available in this demo. The payment method will be defined later; no card details are requested or processed here.",
+    "acknowledge": "I understand this is a demo and no real order will be created.",
+    "summary": "Your pantry",
+    "editPantry": "Edit",
+    "subtotal": "Subtotal",
+    "deliveryFee": "Delivery",
+    "deliveryPending": "To be defined",
+    "demoTotal": "Demo total",
+    "submit": "Confirm demo order",
+    "submitNote": "You won't be charged.",
+    "doneBadge": "Demo",
+    "doneTitle": "Checkout walkthrough complete",
+    "doneText": "This was a demo: no payment was processed, no order was created and your details were neither sent nor stored.",
+    "donePantry": "Your pantry",
+    "backToShop": "Back to the shop",
+    "backHome": "Back to home"
+  },
+  "LocaleSwitcher": {
+    "label": "Language",
+    "es": "Español",
+    "en": "English"
+  },
+  "NotFound": {
+    "title": "Page not found",
+    "back": "Back to home"
+  }
+}

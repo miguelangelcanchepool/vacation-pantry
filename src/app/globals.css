@@ -1,0 +1,61 @@
+@import "tailwindcss";
+
+/*
+ * Identidad visual de Vacation Pantry
+ * Azul océano profundo · turquesa caribeño · blanco cálido · acentos naturales
+ */
+@theme {
+  --color-ocean-950: #04202f;
+  --color-ocean-900: #072f45;
+  --color-ocean-800: #0b4060;
+  --color-ocean-700: #10567d;
+
+  --color-lagoon-600: #0d8f8a;
+  --color-lagoon-500: #14aaa2;
+  --color-lagoon-300: #7dd8cf;
+  --color-lagoon-100: #dff5f1;
+
+  --color-shell-50: #fdfbf7;
+  --color-shell-100: #f8f3ea;
+  --color-shell-200: #efe6d6;
+  --color-sand-400: #d2b98f;
+
+  --color-palm-700: #36604a;
+  --color-mango-400: #f0a94b;
+
+  --font-sans: var(--font-geist-sans), ui-sans-serif, system-ui, sans-serif;
+  --font-display: var(--font-fraunces), ui-serif, Georgia, serif;
+}
+
+:root {
+  color-scheme: light;
+}
+
+html {
+  scroll-behavior: smooth;
+}
+
+body {
+  background: var(--color-shell-50);
+  color: var(--color-ocean-950);
+  font-family: var(--font-sans);
+}
+
+/* Las anclas no quedan ocultas bajo el encabezado fijo */
+section[id] {
+  scroll-margin-top: 5rem;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+}
+
+/* Filas deslizables (categorías, Best Sellers…) sin barra de desplazamiento visible */
+@utility no-scrollbar {
+  scrollbar-width: none;
+  &::-webkit-scrollbar {
+    display: none;
+  }
+}
