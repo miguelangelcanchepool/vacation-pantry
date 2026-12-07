@@ -2,8 +2,9 @@
 
 Esta carpeta guardará todo lo relacionado con la base de datos de Vacation Pantry.
 
-**Estado (Etapa 0):** solo existe la estructura. No hay proyecto de Supabase
-conectado, ni tablas, ni migraciones.
+**Estado:** el proyecto de Supabase ya existe y los clientes están preparados en
+`src/lib/supabase/` (navegador y servidor). La conexión se comprueba con
+`npm run supabase:check`. Todavía no hay tablas ni migraciones.
 
 ## Qué se agregará en la Etapa 1
 

@@ -37,8 +37,24 @@ cp .env.example .env.local  # en PowerShell: Copy-Item .env.example .env.local
 npm run dev                 # servidor de desarrollo en http://localhost:3000
 ```
 
-En la Etapa 0 no hace falta rellenar `.env.local`: la aplicación arranca sin
-credenciales.
+La tienda arranca aunque `.env.local` esté vacío: todavía ninguna página usa Supabase.
+
+### Conectar Supabase
+
+En `.env.local` define:
+
+```bash
+NEXT_PUBLIC_SUPABASE_URL=https://<proyecto>.supabase.co
+NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY=sb_publishable_...
+```
+
+Luego verifica la conexión (solo lectura, no crea nada):
+
+```bash
+npm run supabase:check
+```
+
+Reinicia `npm run dev` después de editar `.env.local`: Next.js lee las variables al arrancar.
 
 ### Comprobar que funciona
 
@@ -57,6 +73,7 @@ credenciales.
 | `npm run lint` | Revisión de código con ESLint |
 | `npm run typecheck` | Genera los tipos de rutas y verifica TypeScript |
 | `npm run check` | Lint + tipos + build (lo mismo que la CI) |
+| `npm run supabase:check` | Verifica la URL y la llave publicable de Supabase (`.env.local`) |
 
 ## Estructura actual
 
