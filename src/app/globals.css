@@ -23,6 +23,13 @@
   --color-palm-700: #36604a;
   --color-mango-400: #f0a94b;
 
+  /* Tonos de estado del portal administrativo (no se usan en la tienda). */
+  --color-palm-100: #e4efe7;
+  --color-mango-100: #fcefd9;
+  --color-mango-700: #8a5208;
+  --color-coral-100: #fbe6e1;
+  --color-coral-600: #b3402e;
+
   --font-sans: var(--font-geist-sans), ui-sans-serif, system-ui, sans-serif;
   --font-display: var(--font-fraunces), ui-serif, Georgia, serif;
 }
