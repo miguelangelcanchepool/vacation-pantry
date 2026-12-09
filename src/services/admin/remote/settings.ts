@@ -12,6 +12,7 @@ import type { ExchangeRateRow, StoreSettingsPatch, StoreSettingsView } from "../
 import type { ExchangeRate, ServiceResult, StoreSettings } from "../types";
 import { dbFailure, ok, remoteContext, type RemoteClient } from "./guard";
 import { readTaxProfiles } from "./tax-read";
+import { revalidateTag } from "next/cache";
 
 const SETTINGS_COLUMNS =
   "timezone, base_currency, min_lead_hours, delivery_fee_cents, delivery_fee_tax_profile_id, delivery_sat_product_code, delivery_sat_unit_code, prices_include_tax, unpaid_order_expiry_hours, substitution_response_hours, transfer_whatsapp_number, bank_transfer_instructions_es, bank_transfer_instructions_en, order_number_prefix, updated_by, updated_at";
@@ -160,7 +161,7 @@ export async function updateStoreSettingsRemote(patch: StoreSettingsPatch): Prom
   if (error) return dbFailure(error, "Actualizar store_settings");
   // RLS sin settings.write: la actualización no afecta ninguna fila.
   if (count === 0) return { ok: false, code: "forbidden" };
-  return ok(undefined);
+  return storeSettingsChanged();
 }
 
 // ---------------------------------------------------------------------------
@@ -208,5 +209,16 @@ export async function addExchangeRateRemote(mxnPerUnit: number, effectiveFrom: s
     set_by: context.account.id,
   });
   if (error) return dbFailure(error, "Registrar exchange_rates");
+  return storeSettingsChanged();
+}
+
+/**
+ * La tienda guarda en caché la tarifa de envío, la anticipación y el tipo de
+ * cambio (etiqueta `store-settings`); cada cambio correcto la vence. El perfil
+ * fiscal del envío decide si se puede vender: también vence el catálogo.
+ */
+function storeSettingsChanged(): ServiceResult {
+  revalidateTag("store-settings", "max");
+  revalidateTag("catalog", "max");
   return ok(undefined);
 }

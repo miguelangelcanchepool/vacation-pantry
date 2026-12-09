@@ -54,6 +54,15 @@ base  = importe − IVA − IEPS
 
 Un producto solo se vende si su perfil está activo, no es DEMO, tiene tasa vigente y,
 cuando la cuota es por litro, tiene los litros por unidad capturados.
+La misma regla (`private.product_tax_ready`) filtra la vista pública del catálogo: un producto
+que no se puede vender **no aparece en la tienda** (antes aparecía y fallaba al pagar). Cada
+cambio fiscal en el portal vence la caché del catálogo de la tienda. Una tasa programada que
+entra en vigor se refleja en la tienda al renovarse la caché (minutos).
+
+La migración no reclasifica ningún producto existente. A un producto **nuevo** sin perfil se le
+asigna el predeterminado (`IVA16`) con revisión *pendiente*: es venta a 16 % hasta que el
+contador lo clasifique. Para alimentos que podrían ser tasa 0 % conviene elegir el perfil al
+darlos de alta (el CSV lo exige por fila); `npm run check:production` lista los pendientes. No existe facturación electrónica (CFDI): solo se guardan los datos que la harán posible.
 
 ## 4. Propuesta de clasificación del catálogo actual (para validar)
 

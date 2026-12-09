@@ -457,6 +457,9 @@ begin
   if v_key is null or v_hash is null or v_hash !~ '^[0-9a-f]{64}$' then
     raise exception 'invalid_request' using errcode = '22023';
   end if;
+  -- Doble envío simultáneo con la misma llave: el segundo espera al primero y
+  -- recibe el mismo pedido (en lugar de un error por la llave única).
+  perform pg_advisory_xact_lock(hashtextextended('create_order:' || v_key::text, 0));
   select * into v_existing from public.orders where idempotency_key = v_key;
   if found then
     if v_existing.access_token_hash <> v_hash then
@@ -1063,6 +1066,54 @@ where o.delivery_fee_cents > 0;
 
 revoke all on public.order_tax_lines from public, anon, authenticated;
 grant select on public.order_tax_lines to authenticated, service_role;
+
+-- ---------------------------------------------------------------------------
+-- Catálogo público: solo productos que se pueden vender. Un producto con perfil
+-- DEMO, inactivo, sin tasa vigente o sin litros (cuota por litro) no se muestra:
+-- de lo contrario el cliente lo agrega y el pedido falla en el checkout.
+-- product_tax_ready solo devuelve un booleano (security definer, search_path fijo).
+-- ---------------------------------------------------------------------------
+
+grant execute on function private.product_tax_ready(uuid) to anon, authenticated;
+
+create or replace view public.public_catalog_products
+with (security_invoker = true)
+as
+select
+  p.id,
+  p.category_id,
+  p.slug,
+  p.sku,
+  p.name_es,
+  p.name_en,
+  p.description_es,
+  p.description_en,
+  p.brand,
+  p.unit_label_es,
+  p.unit_label_en,
+  p.price_cents,
+  p.compare_at_price_cents,
+  p.availability,
+  p.max_per_order,
+  p.sort_order,
+  p.search_text,
+  img.storage_path as primary_image_path,
+  img.alt_es as primary_image_alt_es,
+  img.alt_en as primary_image_alt_en,
+  img.width as primary_image_width,
+  img.height as primary_image_height
+from public.products p
+left join public.product_images img
+  on img.product_id = p.id
+  and img.is_primary
+where p.deleted_at is null
+  and p.is_active
+  and p.availability <> 'discontinued'
+  and private.category_is_visible(p.category_id)
+  and private.product_tax_ready(p.id);
+
+revoke all on public.public_catalog_products from public, anon, authenticated;
+grant select on public.public_catalog_products to anon, authenticated;
 
 -- ---------------------------------------------------------------------------
 -- Pedido para el cliente: agrega el IEPS incluido (copia de 1600 + tax_ieps_cents)

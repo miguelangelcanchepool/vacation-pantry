@@ -12,7 +12,7 @@ import { Card, EmptyState, Notice } from "@/components/admin/ui/layout";
 import { formatDateTime } from "@/lib/admin/format";
 import { checkUserAction } from "@/lib/business-rules";
 import { DEMO_ACTOR_BY_ROLE } from "@/services/admin/_demo/seed";
-import { auditService, usersService, useServiceAction, useServiceQuery, type AdminUser, type AuditRow } from "@/services/admin";
+import { auditService, isSupabaseMode, usersService, useServiceAction, useServiceQuery, type AdminUser, type AuditRow } from "@/services/admin";
 import { FilterBar, Loading, ModuleFrame, RuleError, useRuleMessage } from "./shared";
 
 export function UsersView() {
@@ -55,8 +55,8 @@ export function UsersView() {
   ];
 
   return (
-    <ModuleFrame module="users" notice={<Notice>{t("users.note")}</Notice>}
-      actions={<Button icon="plus" onClick={() => setInviting(true)}>{t("users.invite")}</Button>}>
+    <ModuleFrame module="users" notice={<Notice>{t(isSupabaseMode() ? "users.noteLive" : "users.note")}</Notice>}
+      actions={isSupabaseMode() ? undefined : <Button icon="plus" onClick={() => setInviting(true)}>{t("users.invite")}</Button>}>
       <RuleError error={action.error} />
       <Card padded={false}>
         {!data ? <Loading /> : <DataTable caption={t("modules.users.title")} columns={columns} rows={data} rowKey={(row) => row.id} />}

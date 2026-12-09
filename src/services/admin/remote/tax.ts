@@ -12,6 +12,7 @@
  * Cada acción pasa por `remoteContext()` (sesión, cuenta activa, permiso y
  * MFA); después RLS y los disparadores de la base vuelven a decidir.
  */
+import { revalidateTag } from "next/cache";
 import { checkTaxRate, type IepsQuotaMeasure, type TaxTreatment } from "@/lib/business-rules";
 import type {
   ProductTaxRow,
@@ -116,7 +117,7 @@ export async function createTaxProfileRemote(input: TaxProfileInput): Promise<Se
   if (error) return error.code === "23505" ? { ok: false, code: "duplicateCode" } : dbFailure(error, "Crear perfil fiscal");
   const inserted = await supabase.from("tax_profile_rates").insert({ tax_profile_id: data.id, ...rate });
   if (inserted.error) return rateFailure(inserted.error, "Crear tasa inicial");
-  return ok(undefined);
+  return catalogChanged();
 }
 
 /** Datos generales (el código y las tasas no se editan aquí). */
@@ -127,7 +128,7 @@ export async function updateTaxProfileRemote(profileId: string, input: TaxProfil
   if (!UUID.test(profileId) || !fields) return { ok: false, code: "invalidValue" };
   const { error, count } = await context.supabase.from("tax_profiles").update(fields, { count: "exact" }).eq("id", profileId);
   if (error) return dbFailure(error, "Editar perfil fiscal");
-  return count === 0 ? { ok: false, code: "notFound" } : ok(undefined);
+  return count === 0 ? { ok: false, code: "notFound" } : catalogChanged();
 }
 
 export async function setTaxProfileActiveRemote(profileId: string, isActive: boolean): Promise<ServiceResult> {
@@ -138,7 +139,7 @@ export async function setTaxProfileActiveRemote(profileId: string, isActive: boo
     .update({ is_active: isActive }, { count: "exact" })
     .eq("id", profileId);
   if (error) return dbFailure(error, "Actualizar perfil fiscal");
-  return count === 0 ? { ok: false, code: "notFound" } : ok(undefined);
+  return count === 0 ? { ok: false, code: "notFound" } : catalogChanged();
 }
 
 /** Registro de la validación del contador (no cambia tasas ni productos). */
@@ -155,7 +156,7 @@ export async function setTaxProfileValidatedRemote(profileId: string, validated:
     )
     .eq("id", profileId);
   if (error) return dbFailure(error, "Validar perfil fiscal");
-  return count === 0 ? { ok: false, code: "notFound" } : ok(undefined);
+  return count === 0 ? { ok: false, code: "notFound" } : catalogChanged();
 }
 
 /** Perfil que se propone al crear un producto (uno solo). */
@@ -170,7 +171,7 @@ export async function setDefaultTaxProfileRemote(profileId: string): Promise<Ser
   const cleared = await supabase.from("tax_profiles").update({ is_default_for_new_products: false }).eq("is_default_for_new_products", true);
   if (cleared.error) return dbFailure(cleared.error, "Quitar predeterminado");
   const set = await supabase.from("tax_profiles").update({ is_default_for_new_products: true }).eq("id", profileId);
-  return set.error ? dbFailure(set.error, "Asignar predeterminado") : ok(undefined);
+  return set.error ? dbFailure(set.error, "Asignar predeterminado") : catalogChanged();
 }
 
 // ---------------------------------------------------------------------------
@@ -229,7 +230,7 @@ export async function addTaxRateRemote(profileId: string, input: TaxRateInput): 
   if (!UUID.test(profileId) || !rate) return { ok: false, code: "invalidValue" };
   if (rate.valid_from < storeToday()) return { ok: false, code: "taxRateBackdated" };
   const { error } = await context.supabase.from("tax_profile_rates").insert({ tax_profile_id: profileId, ...rate });
-  return error ? rateFailure(error, "Programar tasa") : ok(undefined);
+  return error ? rateFailure(error, "Programar tasa") : catalogChanged();
 }
 
 /** Cancela una tasa programada (las vigentes y pasadas no se borran). */
@@ -239,7 +240,7 @@ export async function deleteTaxRateRemote(rateId: string): Promise<ServiceResult
   if (!UUID.test(rateId)) return { ok: false, code: "invalidValue" };
   const { error, count } = await context.supabase.from("tax_profile_rates").delete({ count: "exact" }).eq("id", rateId);
   if (error) return rateFailure(error, "Cancelar tasa");
-  return count === 0 ? { ok: false, code: "notFound" } : ok(undefined);
+  return count === 0 ? { ok: false, code: "notFound" } : catalogChanged();
 }
 
 // ---------------------------------------------------------------------------
@@ -344,5 +345,14 @@ export async function updateProductTaxRemote(productId: string, input: ProductTa
     )
     .eq("id", productId);
   if (error) return error.code === "42501" ? { ok: false, code: "forbidden" } : dbFailure(error, "Clasificar producto");
-  return count === 0 ? { ok: false, code: "notFound" } : ok(undefined);
+  return count === 0 ? { ok: false, code: "notFound" } : catalogChanged();
+}
+
+/**
+ * La vista pública del catálogo solo muestra productos con perfil fiscal listo
+ * para vender (migración 2000): cualquier cambio fiscal vence su caché.
+ */
+function catalogChanged(): ServiceResult {
+  revalidateTag("catalog", "max");
+  return ok(undefined);
 }

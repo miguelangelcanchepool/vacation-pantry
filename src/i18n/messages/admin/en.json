@@ -959,6 +959,7 @@
     "colActive": "Active",
     "activeLabel": "Activate {name}",
     "note": "Only the Owner invites, activates or deactivates administrators. The Owner cannot be changed from the portal. There is no public sign-up.",
+    "noteLive": "Only the Owner activates or deactivates administrators; the Owner cannot be changed from the panel. There is no public sign-up. To add an administrator, follow the procedure in docs/PRODUCCION.md (Supabase Auth account plus role record).",
     "invite": "Invite administrator",
     "sendInvite": "Invite",
     "inviteNote": "Demo: it is only added to the in-memory list. No email is sent and no account is created.",

@@ -959,6 +959,7 @@
     "colActive": "Activo",
     "activeLabel": "Activar a {name}",
     "note": "Solo el Owner invita, activa o desactiva administradores. El Owner no se modifica desde el panel. No existe registro público.",
+    "noteLive": "Solo el Owner activa o desactiva administradores; el Owner no se modifica desde el panel. No existe registro público. Para dar de alta a un administrador se sigue el procedimiento de docs/PRODUCCION.md (alta en Supabase Auth y registro del rol).",
     "invite": "Invitar administrador",
     "sendInvite": "Invitar",
     "inviteNote": "Demostración: solo se agrega a la lista en memoria. No se envía ningún correo ni se crea una cuenta.",

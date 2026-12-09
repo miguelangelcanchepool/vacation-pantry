@@ -17,6 +17,27 @@ ninguna llamada a la API de Mercado Pago ni ningún cobro.
 | Reembolsos | Portal → Pagos | Se solicitan y se ejecutan contra la API con llave de idempotencia; transferencias con referencia bancaria. |
 | Portal | Configuración de la tienda → Métodos de pago | Habilitar Mercado Pago solo se permite si el servidor tiene credenciales; el entorno (sandbox/production) de la base debe coincidir con el del servidor. |
 
+## Garantías (verificadas en código y pruebas)
+
+- **El regreso del navegador no confirma nada**: `back_urls` (éxito, pendiente y fallo) llevan al
+  enlace privado del pedido, que solo muestra el estado guardado en la base. El pedido pasa a
+  pagado únicamente por el webhook firmado o por la conciliación, ambos consultando la API.
+- **Sin doble cobro por reintento**: el intento de pago pendiente se reutiliza (`start_payment`
+  bloquea el pedido) y la preferencia se crea con su llave de idempotencia; un segundo pago
+  aprobado del mismo pedido queda en revisión con alerta (índice único de pago aprobado).
+- **Sin doble pedido**: la misma llave de idempotencia devuelve el mismo pedido, también con
+  envíos simultáneos (bloqueo por llave en la migración 2000; probado con 3 llamadas a la vez).
+- **Webhook**: 503 sin credenciales, 401 con firma inválida (el evento queda registrado), 200 en
+  eventos repetidos, 500 en fallas temporales para que Mercado Pago reintente.
+- **Secretos**: `MERCADOPAGO_ACCESS_TOKEN` y `MERCADOPAGO_WEBHOOK_SECRET` solo en el servidor
+  (sin prefijo `NEXT_PUBLIC_`; una prueba automática lo vigila).
+
+## Único paso que depende de la titular
+
+Crear la aplicación *Checkout Pro* y entregar (directamente en Vercel, nunca por chat ni en
+archivos) el Access Token y la clave secreta del webhook: primero de **prueba**, después de
+**producción**. Todo lo demás está programado y probado sin credenciales.
+
 ## Lo que falta (en orden)
 
 1. **Cuenta y aplicación**: en <https://www.mercadopago.com.mx/developers/panel> crear una aplicación de tipo *Checkout Pro* con la cuenta de la empresa.
