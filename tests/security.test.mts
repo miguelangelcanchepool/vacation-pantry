@@ -103,6 +103,13 @@ describe("Caché de la tienda tras cambios en el portal", () => {
     }
   });
 
+  it("las villas se vencen de inmediato (updateTag)", () => {
+    const people = read("src/services/admin/remote/people.ts");
+    assert.match(people, /^"use server";/);
+    assert.match(people, /updateTag\("villas"\)/);
+    assert.doesNotMatch(people, /revalidateTag\(/);
+  });
+
   it("la configuración de la tienda vence la tarifa y el tipo de cambio en caché", () => {
     const settings = read("src/services/admin/remote/settings.ts");
     assert.match(settings, /revalidateTag\("store-settings", "max"\)/);

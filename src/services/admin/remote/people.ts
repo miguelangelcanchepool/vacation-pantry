@@ -5,7 +5,7 @@
  * Todo con la sesión del administrador (RLS). Invitar administradores
  * requiere la API de Auth con la llave secreta: queda pendiente.
  */
-import { revalidateTag } from "next/cache";
+import { updateTag } from "next/cache";
 import { slugify } from "@/lib/business-rules";
 import { isCatalogImagePath } from "../catalog-shared";
 import { checkCouponDefinition, checkUserAction, couponLifecycle, type CouponRules } from "@/lib/business-rules";
@@ -149,7 +149,8 @@ export type VillaInput = {
   imageAlt: { es: string; en: string };
 };
 
-const villasChanged = () => revalidateTag("villas", "max");
+/** Vence de inmediato las villas en caché de la tienda (solo desde Server Actions). */
+const villasChanged = () => updateTag("villas");
 
 /**
  * Alta o edición de una villa informativa (V2 4.3). El id de una villa nueva
