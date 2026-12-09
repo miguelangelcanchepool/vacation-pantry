@@ -1,7 +1,7 @@
 "use client";
 
 import Image from "next/image";
-import { useId, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { useLocale, useTranslations } from "next-intl";
 import { useAdminCan, useAdminRuntime } from "@/components/admin/runtime";
 import { Badge } from "@/components/admin/ui/badge";
@@ -194,6 +194,50 @@ function ProductImageItem({ image, editable }: { image: ProductImage; editable: 
 // Productos
 // ---------------------------------------------------------------------------
 
+/**
+ * Confirmación visible tras guardar (el editor ya se cerró). Desaparece sola;
+ * `role="status"` la anuncia a lectores de pantalla.
+ */
+function useSavedToast() {
+  const [shown, setShown] = useState(0);
+  useEffect(() => {
+    if (!shown) return;
+    const timer = setTimeout(() => setShown(0), 4000);
+    return () => clearTimeout(timer);
+  }, [shown]);
+  return { show: () => setShown(Date.now()), shown: shown > 0 };
+}
+
+function SavedToast({ shown }: { shown: boolean }) {
+  const t = useTranslations("Admin");
+  return (
+    <div role="status" aria-live="polite" className="pointer-events-none fixed inset-x-0 bottom-6 z-[60] flex justify-center px-4">
+      {shown && (
+        <p className="rounded-xl border border-palm-700/25 bg-white px-4 py-3 text-sm font-semibold text-palm-700 shadow-lg">
+          {t("catalog.savedToast")}
+        </p>
+      )}
+    </div>
+  );
+}
+
+/**
+ * Evita que un doble clic envíe dos veces: `pending` solo deshabilita el botón
+ * después del siguiente render; la referencia bloquea en el mismo instante.
+ */
+function useSingleSubmit() {
+  const busy = useRef(false);
+  return async (work: () => Promise<void>) => {
+    if (busy.current) return;
+    busy.current = true;
+    try {
+      await work();
+    } finally {
+      busy.current = false;
+    }
+  };
+}
+
 export function ProductsView() {
   const t = useTranslations("Admin");
   const money = useMoney();
@@ -210,6 +254,8 @@ export function ProductsView() {
   /** `"new"` = alta; un id = edición. */
   const [editing, setEditing] = useState<string | null>(null);
   const [importing, setImporting] = useState(false);
+  const saved = useSavedToast();
+  const closeSaved = () => { setEditing(null); action.clearError(); saved.show(); };
   const selected = editing && editing !== "new" ? (data?.find((row) => row.id === editing) ?? null) : null;
 
   const q = query.trim().toLowerCase();
@@ -306,8 +352,9 @@ export function ProductsView() {
         )}
       </Card>
       {isLive && importing && <CatalogImport open onClose={() => setImporting(false)} />}
-      {editing === "new" && <ProductEditor key="new" product={null} onClose={() => setEditing(null)} onCreated={(id) => setEditing(id)} />}
-      {selected && <ProductEditor key={selected.id} product={selected} onClose={() => { setEditing(null); action.clearError(); }} />}
+      {editing === "new" && <ProductEditor key="new" product={null} onClose={() => setEditing(null)} onSaved={closeSaved} />}
+      {selected && <ProductEditor key={selected.id} product={selected} onClose={() => { setEditing(null); action.clearError(); }} onSaved={closeSaved} />}
+      <SavedToast shown={saved.shown} />
     </ModuleFrame>
   );
 }
@@ -375,12 +422,13 @@ function CategoryOptions({ categories }: { categories: Category[] }) {
   );
 }
 
-function ProductEditor({ product, onClose, onCreated }: { product: ProductRow | null; onClose: () => void; onCreated?: (id: string) => void }) {
+function ProductEditor({ product, onClose, onSaved }: { product: ProductRow | null; onClose: () => void; onSaved: () => void }) {
   const t = useTranslations("Admin");
   const locale = useLocale();
   const can = useAdminCan();
   const { data: options, error: optionsError } = useServiceQuery(() => catalogService.getCatalogOptions());
   const action = useServiceAction();
+  const once = useSingleSubmit();
   const [form, setForm] = useState<ProductForm>(() => productForm(product));
   const [slugTouched, setSlugTouched] = useState(Boolean(product));
   const editable = can("catalog.write");
@@ -391,7 +439,7 @@ function ProductEditor({ product, onClose, onCreated }: { product: ProductRow | 
   const setNameEs = (value: string) => setForm((current) => ({ ...current, nameEs: value, slug: slugTouched ? current.slug : slugify(`${value} ${current.unitEs}`) }));
   const setUnitEs = (value: string) => setForm((current) => ({ ...current, unitEs: value, slug: slugTouched ? current.slug : slugify(`${current.nameEs} ${value}`) }));
 
-  const submit = async () => {
+  const submit = () => once(async () => {
     const input = {
       categoryId: form.categoryId,
       taxProfileId: form.taxProfileId || ((!product && options?.taxProfiles.find((profile) => profile.isDefault && profile.isActive)?.id) || ""),
@@ -412,15 +460,13 @@ function ProductEditor({ product, onClose, onCreated }: { product: ProductRow | 
       action.run(async () => ({ ok: false, code: "invalidValue" as const }));
       return;
     }
-    if (product) {
-      const result = await action.run(() => catalogService.updateProduct(product.id, input));
-      if (result.ok) onClose();
-    } else {
-      const result = await action.run(() => catalogService.createProduct(input));
-      // Tras crear, el editor sigue abierto para agregar fotografías.
-      if (result.ok) onCreated?.(result.data.id);
-    }
-  };
+    // Guardado correcto: se cierra el editor (el listado se recarga solo). Con
+    // error sigue abierto y lo muestra. Las fotografías se agregan al editarlo.
+    const result = await action.run<unknown>(() =>
+      product ? catalogService.updateProduct(product.id, input) : catalogService.createProduct(input),
+    );
+    if (result.ok) onSaved();
+  });
 
   // Productos nuevos: perfil predeterminado (IVA 16 %) hasta que se elija otro. Los DEMO no se ofrecen.
   const defaultTaxProfileId = (!product && options?.taxProfiles.find((profile) => profile.isDefault && profile.isActive)?.id) || "";
@@ -614,6 +660,8 @@ export function CategoriesView() {
   const { data, error } = useServiceQuery(() => catalogService.listCategories());
   const action = useServiceAction();
   const [editing, setEditing] = useState<string | null>(null);
+  const saved = useSavedToast();
+  const closeSaved = () => { setEditing(null); action.clearError(); saved.show(); };
   const flat = (data ?? []).flatMap((category) => [category, ...category.children]);
   const selected = editing && editing !== "new" ? (flat.find((item) => item.id === editing) ?? null) : null;
 
@@ -656,8 +704,9 @@ export function CategoriesView() {
           </ul>
         )}
       </Card>
-      {editing === "new" && data && <CategoryEditor key="new" category={null} tree={data} onClose={() => setEditing(null)} onCreated={(id) => setEditing(id)} />}
-      {selected && data && <CategoryEditor key={selected.id} category={selected} tree={data} onClose={() => { setEditing(null); action.clearError(); }} />}
+      {editing === "new" && data && <CategoryEditor key="new" category={null} tree={data} onClose={() => setEditing(null)} onSaved={closeSaved} />}
+      {selected && data && <CategoryEditor key={selected.id} category={selected} tree={data} onClose={() => { setEditing(null); action.clearError(); }} onSaved={closeSaved} />}
+      <SavedToast shown={saved.shown} />
     </ModuleFrame>
   );
 }
@@ -666,18 +715,19 @@ function CategoryEditor({
   category,
   tree,
   onClose,
-  onCreated,
+  onSaved,
 }: {
   category: Category | null;
   tree: CategoryRow[];
   onClose: () => void;
-  onCreated?: (id: string) => void;
+  onSaved: () => void;
 }) {
   const t = useTranslations("Admin");
   const text = useLocalized();
   const can = useAdminCan();
   const action = useServiceAction();
   const imageAction = useServiceAction();
+  const once = useSingleSubmit();
   const editable = can("catalog.write");
   const hasChildren = Boolean(category && tree.some((item) => item.id === category.id && item.children.length > 0));
   const [slugTouched, setSlugTouched] = useState(Boolean(category));
@@ -693,7 +743,7 @@ function CategoryEditor({
   });
   const field = (key: keyof typeof form) => (event: { target: { value: string } }) => setForm((current) => ({ ...current, [key]: event.target.value }));
 
-  const submit = async () => {
+  const submit = () => once(async () => {
     const input = {
       parentId: form.parentId || null,
       slug: form.slug,
@@ -702,14 +752,11 @@ function CategoryEditor({
       sortOrder: parseInteger(form.sortOrder) ?? 0,
       isActive: form.isActive,
     };
-    if (category) {
-      const result = await action.run(() => catalogService.updateCategory(category.id, input));
-      if (result.ok) onClose();
-    } else {
-      const result = await action.run(() => catalogService.createCategory(input));
-      if (result.ok) onCreated?.(result.data.id);
-    }
-  };
+    const result = await action.run<unknown>(() =>
+      category ? catalogService.updateCategory(category.id, input) : catalogService.createCategory(input),
+    );
+    if (result.ok) onSaved();
+  });
 
   // Solo categorías principales pueden ser padre, y nunca la propia.
   const parents = tree.filter((item) => item.id !== category?.id);

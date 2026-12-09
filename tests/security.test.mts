@@ -133,3 +133,18 @@ describe("Caché de la tienda tras cambios en el portal", () => {
     }
   });
 });
+
+describe("Formularios del catálogo tras guardar", () => {
+  it("categoría y producto se cierran, confirman y no se envían dos veces", () => {
+    const catalog = read("src/components/admin/modules/catalog.tsx");
+    for (const editor of ["function ProductEditor", "function CategoryEditor"]) {
+      const body = catalog.slice(catalog.indexOf(editor));
+      const end = body.indexOf("\n  return (");
+      const head = body.slice(0, end);
+      assert.match(head, /useSingleSubmit\(\)/, editor);
+      assert.match(head, /if \(result\.ok\) onSaved\(\)/, editor);
+      assert.doesNotMatch(head, /onCreated/, editor);
+    }
+    assert.match(catalog, /t\("catalog\.savedToast"\)/);
+  });
+});

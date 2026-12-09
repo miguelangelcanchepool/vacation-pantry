@@ -621,6 +621,7 @@
     "subcategory": "Subcategory",
     "categoriesNote": "Two levels: category and subcategory. Deactivating a category hides its products from the store.",
     "productsNoteLive": "Each commercial presentation is an independent product (no variants). Prices in MXN, VAT included when applicable.",
+    "savedToast": "Changes saved",
     "newProduct": "New product",
     "editProduct": "Edit product",
     "newCategory": "New category",
@@ -666,7 +667,7 @@
       "makePrimary": "Make primary",
       "saveAlt": "Save text",
       "remove": "Remove",
-      "afterCreate": "Save the product to add photos.",
+      "afterCreate": "After saving, open it from the list to add photos.",
       "afterCreateCategory": "Save the category to add its photo.",
       "categoryTitle": "Category photo"
     },

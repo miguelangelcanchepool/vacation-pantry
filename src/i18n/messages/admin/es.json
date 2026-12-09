@@ -621,6 +621,7 @@
     "subcategory": "Subcategoría",
     "categoriesNote": "Dos niveles: categoría y subcategoría. Al desactivar una categoría, sus productos dejan de mostrarse en la tienda.",
     "productsNoteLive": "Cada presentación comercial es un producto independiente (sin variantes). Precios en MXN con IVA incluido cuando aplique.",
+    "savedToast": "Cambios guardados",
     "newProduct": "Nuevo producto",
     "editProduct": "Editar producto",
     "newCategory": "Nueva categoría",
@@ -666,7 +667,7 @@
       "makePrimary": "Hacer principal",
       "saveAlt": "Guardar texto",
       "remove": "Quitar",
-      "afterCreate": "Guarda el producto para agregar fotografías.",
+      "afterCreate": "Después de guardar, ábrelo desde el listado para agregar fotografías.",
       "afterCreateCategory": "Guarda la categoría para agregar su fotografía.",
       "categoryTitle": "Fotografía de la categoría"
     },
