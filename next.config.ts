@@ -49,6 +49,16 @@ function logSupabasePublicEnvFingerprint() {
       `espacios/comillas=${/^\s|\s$|["']/.test(key)} ` +
       `sha256=${createHash("sha256").update(key.trim()).digest("hex").slice(0, 12)}`,
   );
+  // Un valor pegado como «NOMBRE=valor» (línea completa de .env) es inválido.
+  const pasted = Object.entries(process.env)
+    .filter(([name, value]) => value?.trimStart().startsWith(`${name}=`))
+    .map(([name]) => name);
+  const secret = process.env.SUPABASE_SECRET_KEY?.trim() ?? "";
+  console.log(
+    `[supabase-env] ADMIN_DATA_SOURCE=${JSON.stringify(process.env.ADMIN_DATA_SOURCE ?? null)} ` +
+      `SUPABASE_SECRET_KEY definida=${secret !== ""} empieza_con_sb_secret_=${secret.startsWith("sb_secret_")} ` +
+      `valores_con_NOMBRE=: ${pasted.join(",") || "ninguno"}`,
+  );
 }
 logSupabasePublicEnvFingerprint();
 
