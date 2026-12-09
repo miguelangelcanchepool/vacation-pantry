@@ -7,6 +7,7 @@
 import type { ReactNode } from "react";
 import { useLocale, useTranslations } from "next-intl";
 import { navItemsByKey, type NavKey } from "@/components/admin/shell/nav-config";
+import { useAdminRuntime } from "@/components/admin/runtime";
 import { PermissionGate } from "@/components/admin/shell/permission-gate";
 import { Badge } from "@/components/admin/ui/badge";
 import { Icon } from "@/components/admin/ui/icon";
@@ -16,7 +17,7 @@ import { ORDER_STATUS_TONE, PAYMENT_STATUS_TONE, type OrderStatus, type PaymentS
 import type { ActionError, Localized, Zone } from "@/services/admin";
 import { DEMO_NOW } from "@/services/admin/_demo/seed";
 
-/** Marco de un módulo: encabezado, aviso de demostración y control de permiso. */
+/** Marco de un módulo: encabezado, aviso de origen de datos y control de permiso. */
 export function ModuleFrame({
   module,
   actions,
@@ -29,10 +30,11 @@ export function ModuleFrame({
   children: ReactNode;
 }) {
   const t = useTranslations("Admin");
+  const isDemo = useAdminRuntime().mode === "demo";
   return (
     <div className="space-y-6">
       <PageHeader
-        eyebrow={<DemoClock />}
+        eyebrow={isDemo ? <DemoClock /> : <LiveDataBadge />}
         title={t(`modules.${module}.title`)}
         description={t(`modules.${module}.description`)}
         actions={actions}
@@ -43,6 +45,12 @@ export function ModuleFrame({
       </PermissionGate>
     </div>
   );
+}
+
+/** Modo Supabase: los datos vienen de la base real (con RLS). */
+export function LiveDataBadge() {
+  const t = useTranslations("Admin");
+  return <Badge tone="success">{t("ui.liveData")}</Badge>;
 }
 
 /** Etiqueta "Demostración · reloj fijo": los plazos se calculan con esta hora. */

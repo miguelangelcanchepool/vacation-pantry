@@ -10,3 +10,5 @@ export * from "./coupons";
 export * from "./currency";
 export * from "./users";
 export * from "./settings";
+export * from "./catalog";
+export * from "./taxes";

@@ -111,7 +111,13 @@
     "bestSellerBadge": "Best seller",
     "pantryBarTitle": "Your pantry",
     "pantryBarItems": "{count, plural, one {# item} other {# items}}",
-    "pantryBarCta": "View pantry"
+    "pantryBarCta": "View pantry",
+    "currencyLabel": "Price currency",
+    "previousPrice": "Previous price:",
+    "approxUsd": "Approximate in USD · charged in MXN",
+    "vatIncluded": "VAT included",
+    "unavailable": "Unavailable",
+    "maxReached": "{count} in your pantry (max per order)"
   },
   "Catalog": {
     "searchLabel": "Search products",
@@ -146,7 +152,9 @@
     "aisleTitle": "Shop by category",
     "seeAll": "See all {count}",
     "previous": "Previous",
-    "next": "Next"
+    "next": "Next",
+    "subcategoriesLabel": "Subcategories",
+    "allIn": "All {name}"
   },
   "Shop": {
     "metaTitle": "Shop",
@@ -159,7 +167,8 @@
     "breadcrumb": "Breadcrumb",
     "deliveryNoteTitle": "Delivered to your rental",
     "deliveryNote": "Add this product to your pantry. At checkout, tell us your dates, where you're staying and your preferred delivery time.",
-    "related": "You might also like"
+    "related": "You might also like",
+    "maxPerOrder": "Up to {count} per order."
   },
   "Cart": {
     "eyebrow": "Cart",
@@ -179,7 +188,14 @@
     "deliveryPending": "To be defined",
     "demoTotal": "Demo total",
     "demoNote": "Sample prices. The delivery fee hasn't been defined yet and isn't included.",
-    "checkout": "Continue to checkout"
+    "checkout": "Continue to checkout",
+    "missingAll": "The products in your pantry are no longer available in the store.",
+    "missingSome": "{count, plural, one {One product is} other {# products are}} no longer in the store.",
+    "clearMissing": "Remove them",
+    "unavailableLine": "Currently unavailable: remove it to continue.",
+    "estimatedTotal": "Estimated total",
+    "totalNote": "Prices in MXN, VAT included. The final total is confirmed when the order is placed.",
+    "fixBeforeCheckout": "Remove unavailable products to continue."
   },
   "Checkout": {
     "eyebrow": "Demo",
@@ -228,7 +244,84 @@
     "doneText": "This was a demo: no payment was processed, no order was created and your details were neither sent nor stored.",
     "donePantry": "Your pantry",
     "backToShop": "Back to the shop",
-    "backHome": "Back to home"
+    "backHome": "Back to home",
+    "realEyebrow": "Order",
+    "realIntro": "Enter your details, choose when to receive your pantry and how to pay. Prices in Mexican pesos, VAT included.",
+    "reviewTitle": "Review your pantry",
+    "reviewText": "Some products are no longer available. Adjust your pantry before continuing.",
+    "reviewCta": "Review pantry",
+    "ordersUnavailable": "Online orders are not available yet. You can keep building your pantry; we'll let you know when we open.",
+    "scheduleRule": "Delivery must be scheduled at least {hours} hours in advance, from one day before your arrival until your departure day.",
+    "pickDatesFirst": "First enter your stay dates and the delivery date.",
+    "noSlots": "No delivery times are available for that date. Try another day.",
+    "dateBlocked": "We don't deliver on that day. Choose another date.",
+    "noPaymentMethods": "No payment methods are available right now.",
+    "methods": {
+      "mercadopago": {
+        "title": "Card or Mercado Pago balance",
+        "text": "We'll take you to Mercado Pago's secure site."
+      },
+      "bank_transfer": {
+        "title": "Bank transfer",
+        "text": "You'll receive our bank details and share your receipt."
+      }
+    },
+    "proofChannel": "How will you send the receipt?",
+    "proofChannels": {
+      "whatsapp": "WhatsApp",
+      "email": "Email"
+    },
+    "coupon": "Coupon (optional)",
+    "couponPlaceholder": "CODE",
+    "couponNote": "Validated when you confirm the order. One coupon per order.",
+    "privacyConsent": "I agree that my data will be used only to prepare, deliver and follow up on this order.",
+    "estimatedTotal": "Estimated total",
+    "totalsNote": "Prices include VAT. The final total (with coupon, if any) is confirmed when the order is created.",
+    "submitReal": "Place order",
+    "submitPay": "Place order and pay",
+    "submitting": "Sending…",
+    "submitRealNote": "Charged in Mexican pesos (MXN).",
+    "fields": {
+      "name": "name",
+      "email": "email",
+      "phone": "phone",
+      "property": "accommodation",
+      "address": "address",
+      "arrival": "arrival date",
+      "departure": "departure date",
+      "arrivalTime": "arrival time",
+      "guests": "guests",
+      "notes": "instructions",
+      "deliveryDate": "delivery date",
+      "slot": "time slot",
+      "coupon": "coupon",
+      "payment": "payment method",
+      "proofChannel": "receipt channel",
+      "privacy": "data consent",
+      "items": "products",
+      "form": "form"
+    },
+    "errors": {
+      "invalidField": "Please check: {field}.",
+      "demo": "This is a demo: no orders are created.",
+      "orders_unavailable": "Online orders are not available yet.",
+      "payment_method_unavailable": "That payment method is not available right now.",
+      "lead_time_not_met": "That time slot no longer meets the minimum notice. Choose another.",
+      "delivery_slot_unavailable": "That time slot is no longer available. Choose another.",
+      "delivery_slot_full": "That time slot is full. Choose another.",
+      "delivery_date_blocked": "We don't deliver on that day.",
+      "delivery_date_outside_stay": "Delivery must be between the day before your arrival and your departure.",
+      "stay_invalid": "Departure can't be before arrival.",
+      "product_unavailable": "A product in your pantry is no longer available. Review your pantry.",
+      "quantity_above_limit": "A product exceeds the maximum quantity per order.",
+      "quantity_invalid": "Check the quantities in your pantry.",
+      "coupon_invalid": "The coupon isn't valid for this order.",
+      "store_not_configured": "The store isn't ready to take orders yet.",
+      "tax_profile_not_ready": "A product can't be sold online yet. Review your pantry.",
+      "idempotency_conflict": "This order was already sent. Reload the page.",
+      "network": "We couldn't reach the server. Please try again.",
+      "unknown": "We couldn't create the order. Please try again in a few minutes."
+    }
   },
   "LocaleSwitcher": {
     "label": "Language",
@@ -238,5 +331,74 @@
   "NotFound": {
     "title": "Page not found",
     "back": "Back to home"
+  },
+  "Tracking": {
+    "title": "Your order",
+    "eyebrow": "Order",
+    "placedAt": "Order for {name} · {date}",
+    "progress": "Order progress",
+    "saveLink": "Save this link: it's the only way to check your order and approve changes.",
+    "copyLink": "Copy link",
+    "copied": "Link copied",
+    "status": {
+      "pending_payment": "Awaiting payment",
+      "payment_confirmed": "Payment confirmed",
+      "preparing": "Being prepared",
+      "awaiting_substitution_approval": "Waiting for your approval",
+      "ready_for_delivery": "Ready for delivery",
+      "out_for_delivery": "On the way",
+      "delivered": "Delivered",
+      "cancelled": "Cancelled"
+    },
+    "step": {
+      "pending_payment": "Payment",
+      "payment_confirmed": "Confirmed",
+      "preparing": "Preparing",
+      "ready_for_delivery": "Ready",
+      "out_for_delivery": "On the way",
+      "delivered": "Delivered"
+    },
+    "paymentTitle": "Payment",
+    "payBefore": "Please pay before {date}; after that the order is cancelled automatically.",
+    "transferIntro": "Transfer {total} and use order number {reference} as the reference.",
+    "transferPending": "Our bank details will be shared with you shortly.",
+    "sendProofWhatsapp": "Send receipt via WhatsApp",
+    "sendProofEmail": "Email your receipt mentioning order {order}.",
+    "whatsappMessage": "Hi, here is the payment receipt for order {order}.",
+    "payNow": "Pay with Mercado Pago",
+    "redirecting": "Redirecting…",
+    "payFailed": "We couldn't start the payment. Please try again in a few minutes.",
+    "paymentRejected": "Your previous payment was declined. You can try again.",
+    "paymentInProcess": "Your payment is under review. We'll let you know once it's confirmed.",
+    "paymentConfirmNote": "Payment is confirmed when Mercado Pago notifies us; it may take a few minutes.",
+    "substitutionsTitle": "We need your approval",
+    "substitutionsIntro": "We couldn't find some products. We never make changes without your approval.",
+    "missingItem": "Unavailable:",
+    "proposed": "We suggest:",
+    "proposedRemoval": "We suggest removing this product from the order.",
+    "refundDifference": "We'll refund {amount}.",
+    "samePrice": "No change in price.",
+    "respondBefore": "Please answer before {date}; otherwise the product is removed and refunded.",
+    "approve": "Accept",
+    "reject": "Decline",
+    "substitutionExpired": "The time to answer has expired.",
+    "substitutionFailed": "We couldn't save your answer. Please try again.",
+    "itemsTitle": "Products",
+    "itemStatus": {
+      "purchased": "Purchased",
+      "unavailable": "Unavailable",
+      "substituted": "Substituted",
+      "removed": "Removed"
+    },
+    "replaces": "replaces {name}",
+    "totalsTitle": "Summary",
+    "subtotal": "Subtotal",
+    "discount": "Discount {code}",
+    "delivery": "Delivery",
+    "total": "Total",
+    "vatIncluded": "VAT included: {amount}",
+    "iepsIncluded": "IEPS included: {amount}",
+    "refunded": "Refunded",
+    "deliveryTitle": "Delivery"
   }
 }

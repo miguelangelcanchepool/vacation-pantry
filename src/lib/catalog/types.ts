@@ -1,55 +1,66 @@
 /**
- * Tipos del catálogo. Reflejan (simplificado) el diseño de base de datos
- * aprobado, para que sustituir los datos de demostración por Supabase no
- * cambie los componentes.
+ * Tipos del catálogo público (tienda). Reflejan las vistas y tablas públicas
+ * de V2 (categories, public_catalog_products, product_highlights): nunca
+ * incluyen costos ni perfil fiscal.
  *
  * Vacation Pantry es un supermercado digital: solo se venden productos
- * individuales (no hay paquetes, combos ni despensas prediseñadas).
+ * individuales; cada presentación comercial es un producto independiente.
  */
 import type { Locale } from "@/i18n/routing";
 
 /** Texto en los dos idiomas de la tienda (columnas *_es / *_en). */
 export type Localized = Record<Locale, string>;
 
-export const CATEGORY_IDS = [
-  "produce",
-  "dairy",
-  "bakery",
-  "meat",
-  "snacks",
-  "beverages",
-  "pantry",
-  "cleaning",
-  "personal",
-] as const;
-
-export type CategoryId = (typeof CATEGORY_IDS)[number];
-
+/** Categoría (`parentId` nulo) o subcategoría. Dos niveles como máximo. */
 export type Category = {
-  id: CategoryId;
+  id: string;
+  slug: string;
+  parentId: string | null;
   name: Localized;
   description: Localized;
-  image: string;
+  /** URL absoluta de la foto, o `null` si no tiene. */
+  image: string | null;
+  sortOrder: number;
 };
 
 /**
- * Secciones comerciales de la tienda. En la demostración se asignan a mano;
- * con datos reales saldrán de ventas o de una selección editorial.
+ * Secciones comerciales de la tienda (V2 product_highlights).
  */
 export const HIGHLIGHTS = ["bestSeller", "recommended", "popular", "featured"] as const;
 
 export type Highlight = (typeof HIGHLIGHTS)[number];
 
+/** `discontinued` nunca llega a la tienda (lo filtra la vista pública). */
+export type PublicAvailability = "available" | "unavailable";
+
 export type Product = {
   id: string;
   slug: string;
-  categoryId: CategoryId;
+  /** Categoría o subcategoría a la que pertenece. */
+  categoryId: string;
+  brand: string | null;
   name: Localized;
   description: Localized;
   /** Presentación: "1 kg", "12 piezas"… */
   unit: Localized;
-  /** Precio de DEMOSTRACIÓN, en centavos de MXN. No es un precio real. */
+  /** Precio final al público en centavos MXN (IVA incluido cuando aplica). */
   priceCents: number;
-  image: string;
+  /** Precio anterior (tachado), mayor que el precio. */
+  compareAtPriceCents: number | null;
+  availability: PublicAvailability;
+  /** Máximo por pedido (además del límite general de 99). */
+  maxPerOrder: number | null;
+  /** URL absoluta de la foto principal, o `null`. */
+  image: string | null;
+  imageAlt: Localized | null;
   highlights: Highlight[];
+};
+
+/** Datos públicos de la tienda (vistas public_store_settings y current_exchange_rate). */
+export type StorePublicSettings = {
+  timezone: string;
+  minLeadHours: number;
+  deliveryFeeCents: number;
+  /** MXN por 1 USD vigente, o `null` si no hay tipo de cambio. */
+  mxnPerUsd: number | null;
 };

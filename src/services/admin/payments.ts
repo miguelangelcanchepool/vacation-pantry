@@ -13,6 +13,8 @@ import { commitDemoChange, demoActor } from "./_demo/db";
 import { applyOrderStatus, applyRefund, refreshOrderPaymentStatus, updateRedemption, type AuditList } from "./_demo/order-ops";
 import { allowed, db, denied, failure, notFound, snapshot, success, userName } from "./core";
 import type { DemoDatabase, Payment, PaymentStatusChange, Refund, ServiceResult } from "./types";
+import { afterWrite, isSupabaseMode, unwrap } from "./mode";
+import { createRefundRemote, failRefundRemote, listPaymentsRemote, processRefundRemote, verifyTransferRemote } from "./remote/operations";
 
 export type PaymentRow = Payment & {
   orderNumber: string;
@@ -43,6 +45,7 @@ function row(database: DemoDatabase, payment: Payment): PaymentRow {
 }
 
 export async function listPayments(): Promise<PaymentRow[]> {
+  if (isSupabaseMode()) return unwrap(await listPaymentsRemote());
   const database = db();
   return snapshot([...database.payments].sort((a, b) => b.createdAt.localeCompare(a.createdAt)).map((payment) => row(database, payment)));
 }
@@ -85,7 +88,8 @@ function approve(database: DemoDatabase, payment: Payment, source: "admin" | "we
 }
 
 /** Verificación manual de una transferencia (`payments.verify`). */
-export async function verifyTransfer(paymentId: string, reference: string): Promise<ServiceResult> {
+export async function verifyTransfer(paymentId: string, reference: string, receivedCents?: number): Promise<ServiceResult> {
+  if (isSupabaseMode()) return afterWrite(await verifyTransferRemote(paymentId, reference, receivedCents ?? 0));
   if (!allowed("payments.verify")) return denied();
   const database = db();
   const payment = database.payments.find((item) => item.id === paymentId);
@@ -110,6 +114,8 @@ export async function verifyTransfer(paymentId: string, reference: string): Prom
  * el servidor marca un pago como aprobado, tras consultar la API (V2 6.3.3).
  */
 export async function simulateMercadoPagoApproval(paymentId: string): Promise<ServiceResult> {
+  // Solo demostración: en modo real el pago lo confirma el webhook.
+  if (isSupabaseMode()) return { ok: false, code: "forbidden" };
   const database = db();
   const payment = database.payments.find((item) => item.id === paymentId);
   if (!payment) return notFound();
@@ -128,6 +134,7 @@ export async function simulateMercadoPagoApproval(paymentId: string): Promise<Se
 
 /** Reembolso manual (`refunds.create`). */
 export async function createRefund(paymentId: string, amountCents: number, reason: string): Promise<ServiceResult> {
+  if (isSupabaseMode()) return afterWrite(await createRefundRemote(paymentId, amountCents, reason));
   if (!allowed("refunds.create")) return denied();
   const database = db();
   const payment = database.payments.find((item) => item.id === paymentId);
@@ -143,4 +150,19 @@ export async function createRefund(paymentId: string, amountCents: number, reaso
     return audits;
   });
   return success(undefined);
+}
+
+/**
+ * Procesa un reembolso pendiente (solo modo Supabase; en la demostración los
+ * reembolsos se completan al crearse). Transferencia: referencia del banco.
+ * Mercado Pago: se solicita a la API desde el servidor.
+ */
+export async function processRefund(refundId: string, bankReference: string | null): Promise<ServiceResult> {
+  if (isSupabaseMode()) return afterWrite(await processRefundRemote(refundId, bankReference));
+  return { ok: false, code: "unavailable" };
+}
+
+export async function failRefund(refundId: string): Promise<ServiceResult> {
+  if (isSupabaseMode()) return afterWrite(await failRefundRemote(refundId));
+  return { ok: false, code: "unavailable" };
 }

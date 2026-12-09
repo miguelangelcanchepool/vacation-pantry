@@ -43,7 +43,32 @@ export type RuleCode =
   | "selfAction"
   | "invalidValue"
   | "notPaymentDue"
-  | "deliveryNotAssignable";
+  | "deliveryNotAssignable"
+  // Errores del servidor (modo Supabase).
+  | "sessionExpired"
+  | "unavailable"
+  | "duplicateCode"
+  | "taxDataRequired"
+  // Módulo fiscal
+  | "taxRateExists"
+  | "taxRateLocked"
+  | "taxRateBackdated"
+  | "taxProfileDemo"
+  | "taxProfileNotReady"
+  | "deliveryFeeRequired"
+  // Catálogo
+  | "invalidSlug"
+  | "duplicateSlug"
+  | "bilingualRequired"
+  | "invalidPrice"
+  | "compareAtPrice"
+  | "categoryDepth"
+  | "altRequired"
+  | "imageInvalid"
+  | "imageTooLarge"
+  | "uploadFailed"
+  | "pricesForbidden"
+  | "schemaPending";
 
 export type RuleParams = Record<string, string | number>;
 

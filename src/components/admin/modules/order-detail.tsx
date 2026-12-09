@@ -1,8 +1,8 @@
 "use client";
 
 import { useState } from "react";
+import { useAdminCan, useAdminRole } from "@/components/admin/runtime";
 import { useLocale, useTranslations } from "next-intl";
-import { useDemoSession } from "@/components/admin/demo/demo-session";
 import { Badge } from "@/components/admin/ui/badge";
 import { Button, ButtonLink } from "@/components/admin/ui/button";
 import { DataTable, type Column } from "@/components/admin/ui/data-table";
@@ -12,10 +12,11 @@ import { Icon } from "@/components/admin/ui/icon";
 import { Card, EmptyState, Notice } from "@/components/admin/ui/layout";
 import { Link } from "@/i18n/navigation";
 import { formatDateTime, formatDay, formatTimeRange, formatUsdApprox } from "@/lib/admin/format";
-import { can } from "@/lib/admin/permissions";
 import {
   approxUsdCents,
   checkSubstituteProposal,
+  priceDifferenceCents,
+  substituteLineTotal,
   manualTransitions,
   type OrderTransition,
 } from "@/lib/business-rules";
@@ -25,6 +26,7 @@ import {
   useServiceAction,
   useServiceQuery,
   type OrderItem,
+  isSupabaseMode,
 } from "@/services/admin";
 import {
   Detail,
@@ -46,7 +48,8 @@ export function OrderDetailView({ orderNumber }: { orderNumber: string }) {
   const locale = useLocale();
   const money = useMoney();
   const text = useLocalized();
-  const { role } = useDemoSession();
+  const role = useAdminRole();
+  const adminCan = useAdminCan();
   const { data, loading } = useServiceQuery(() => ordersService.getOrderDetail(orderNumber), orderNumber);
   const action = useServiceAction();
   const [reasonFor, setReasonFor] = useState<OrderTransition | null>(null);
@@ -65,7 +68,7 @@ export function OrderDetailView({ orderNumber }: { orderNumber: string }) {
   const { order, items } = data;
   const transitions = manualTransitions(order.status, role);
   const operating = order.status === "preparing" || order.status === "awaiting_substitution_approval";
-  const canOperate = can(role, "orders.operate");
+  const canOperate = adminCan("orders.operate");
   const openSubstitution = (item: OrderItem) => data.substitutions.find((request) => request.orderItemId === item.id && request.status === "pending");
   const usd = order.exchangeRateSnapshot ? approxUsdCents(order.totalCents, order.exchangeRateSnapshot) : null;
 
@@ -216,6 +219,12 @@ export function OrderDetailView({ orderNumber }: { orderNumber: string }) {
                 <dt>{t("orders.total")}</dt>
                 <dd className="tabular-nums">{money(order.totalCents)}</dd>
               </div>
+              {order.taxIvaCents != null && (
+                <p className="text-right text-xs text-ocean-900/55">
+                  {t("orders.taxIncluded", { iva: money(order.taxIvaCents), ieps: money(order.taxIepsCents ?? 0) })}
+                  {order.taxBaseCents != null && ` · ${t("orders.taxBase", { amount: money(order.taxBaseCents) })}`}
+                </p>
+              )}
               {usd !== null && <p className="text-right text-xs text-ocean-900/55">{t("orders.usdShown", { amount: formatUsdApprox(usd, locale), rate: order.exchangeRateSnapshot ?? "" })}</p>}
             </dl>
           </Card>
@@ -279,7 +288,7 @@ export function OrderDetailView({ orderNumber }: { orderNumber: string }) {
               <Detail label={t("orders.property")}>
                 {order.propertyName}
                 <span className="block text-xs text-ocean-900/60">{order.deliveryAddress}</span>
-                <span className="block text-xs text-ocean-900/60"><ZoneLabel zone={order.zone} /></span>
+                {!isSupabaseMode() && <span className="block text-xs text-ocean-900/60"><ZoneLabel zone={order.zone} /></span>}
               </Detail>
               <Detail label={t("orders.stay")}>
                 {formatDay(order.arrivalDate, locale)} – {formatDay(order.departureDate, locale)}
@@ -419,7 +428,7 @@ function SubstitutionDrawer({ orderId, item, onClose }: { orderId: string; item:
 
   const selected = candidates?.find((product) => product.id === productId);
   const qty = Number(quantity);
-  const proposedTotal = selected ? selected.priceCents * qty : 0;
+  const proposedTotal = selected ? substituteLineTotal(selected.priceCents * qty, item.lineSubtotalCents, item.lineDiscountCents) : 0;
   const check = selected ? checkSubstituteProposal({ originalSubtotalCents: item.lineSubtotalCents, proposed: { unitPriceCents: selected.priceCents, quantity: qty } }) : null;
 
   const submit = async () => {
@@ -461,7 +470,7 @@ function SubstitutionDrawer({ orderId, item, onClose }: { orderId: string; item:
             <TextField label={t("substitutions.quantity")} type="number" min={1} max={99} value={quantity} onChange={(event) => setQuantity(event.target.value)} />
             <p className={`text-sm ${check?.ok ? "text-ocean-900/70" : "text-coral-600"}`}>
               {t("substitutions.proposedAmount", { amount: money(proposedTotal) })}{" "}
-              {check?.ok ? t("substitutions.refundPreview", { amount: money(Math.max(0, item.lineSubtotalCents - proposedTotal)) }) : null}
+              {check?.ok ? t("substitutions.refundPreview", { amount: money(Math.max(0, -priceDifferenceCents(item.lineSubtotalCents, { unitPriceCents: selected.priceCents, quantity: qty }, item.lineDiscountCents))) }) : null}
             </p>
           </>
         )}

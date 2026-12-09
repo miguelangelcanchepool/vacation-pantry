@@ -2,17 +2,17 @@
 
 import { useState } from "react";
 import { useLocale, useTranslations } from "next-intl";
-import { useDemoSession } from "@/components/admin/demo/demo-session";
+import { useAdminCan, useAdminRuntime } from "@/components/admin/runtime";
 import { Badge } from "@/components/admin/ui/badge";
 import { Button } from "@/components/admin/ui/button";
 import { DataTable, type Column } from "@/components/admin/ui/data-table";
 import { Drawer } from "@/components/admin/ui/drawer";
-import { FilterSelect, SearchInput, Switch } from "@/components/admin/ui/form";
+import { FilterSelect, SearchInput, Switch, TextareaField, TextField } from "@/components/admin/ui/form";
 import { Card, EmptyState, Notice } from "@/components/admin/ui/layout";
 import { Link } from "@/i18n/navigation";
 import { formatDate, formatDateTime, formatDay } from "@/lib/admin/format";
-import { can } from "@/lib/admin/permissions";
-import { peopleService, useServiceAction, useServiceQuery, type CustomerRow } from "@/services/admin";
+import { catalogImages, peopleService, useServiceAction, useServiceQuery, type CustomerRow, type PartnerVilla } from "@/services/admin";
+import { CatalogImage } from "./catalog";
 import {
   Detail,
   FilterBar,
@@ -104,7 +104,7 @@ export function CustomersView() {
 export function DirectoryView() {
   const t = useTranslations("Admin");
   const locale = useLocale();
-  const { role } = useDemoSession();
+  const adminCan = useAdminCan();
   const { data } = useServiceQuery(() => peopleService.listDirectory());
   const action = useServiceAction();
   const [zone, setZone] = useState("all");
@@ -133,7 +133,7 @@ export function DirectoryView() {
                     <p className="font-semibold text-ocean-950">{row.name}</p>
                     <p className="text-xs text-ocean-900/60"><ZoneLabel zone={row.zone} /> · {row.address}</p>
                   </div>
-                  <Switch hideLabel label={t("catalog.activeLabel", { name: row.name })} checked={row.isActive} disabled={!can(role, "orders.operate")}
+                  <Switch hideLabel label={t("catalog.activeLabel", { name: row.name })} checked={row.isActive} disabled={!adminCan("orders.operate")}
                     onChange={(value) => action.run(() => peopleService.setDirectoryActive(row.id, value))} />
                 </div>
                 <dl className="mt-3 grid gap-3 sm:grid-cols-2">
@@ -166,25 +166,46 @@ export function VillasView() {
   const t = useTranslations("Admin");
   const locale = useLocale();
   const text = useLocalized();
-  const { role } = useDemoSession();
-  const { data } = useServiceQuery(() => peopleService.listVillas());
+  const live = useAdminRuntime().mode === "supabase";
+  const adminCan = useAdminCan();
+  const { data, error } = useServiceQuery(() => peopleService.listVillas());
   const action = useServiceAction();
-  const editable = can(role, "villas.write");
+  // En modo Supabase manda el permiso real de la sesión, no el rol de la demostración.
+  const editable = adminCan("villas.write");
+  /** "new" = alta; un id = edición. */
+  const [editing, setEditing] = useState<string | null>(null);
+  const selected = editing && editing !== "new" ? (data?.find((villa) => villa.id === editing) ?? null) : null;
 
   return (
-    <ModuleFrame module="villas" notice={<Notice>{t("villas.note")}</Notice>}>
-      <RuleError error={action.error} />
+    <ModuleFrame
+      module="villas"
+      notice={<Notice>{t("villas.note")}</Notice>}
+      actions={live && editable && <Button icon="plus" onClick={() => setEditing("new")}>{t("villas.new")}</Button>}
+    >
+      <RuleError error={editing ? null : (action.error ?? error)} />
       <Card padded={false}>
-        {!data ? <Loading /> : (
+        {!data ? <Loading /> : data.length === 0 ? (
+          <EmptyState icon="villas" title={t("villas.empty")} text={t("villas.emptyText")} />
+        ) : (
           <ul className="divide-y divide-ocean-900/[0.07]">
             {data.map((villa, index) => (
               <li key={villa.id} className="flex flex-wrap items-center gap-4 px-5 py-4">
-                <ImagePending label={t("ui.photoPending")} className="h-14 w-20" />
+                {live ? (
+                  <CatalogImage path={villa.imagePath} alt={text(villa.imageAlt)} className="h-14 w-20" />
+                ) : (
+                  <ImagePending label={t("ui.photoPending")} className="h-14 w-20" />
+                )}
                 <div className="min-w-0 flex-1">
                   <div className="flex flex-wrap items-center gap-2">
-                    <p className="font-semibold text-ocean-950">{villa.name}</p>
+                    {live && editable ? (
+                      <button type="button" onClick={() => setEditing(villa.id)} className="text-left font-semibold text-ocean-950 hover:text-lagoon-600 hover:underline">
+                        {villa.name}
+                      </button>
+                    ) : (
+                      <p className="font-semibold text-ocean-950">{villa.name}</p>
+                    )}
                     <Badge tone={villa.isPublished ? "success" : "neutral"}>{villa.isPublished ? t("villas.published") : t("villas.hidden")}</Badge>
-                    <Badge tone="warning">{t("villas.sample")}</Badge>
+                    {!live && <Badge tone="warning">{t("villas.sample")}</Badge>}
                   </div>
                   <p className="text-xs text-ocean-900/60">{text(villa.location)}</p>
                   <p className="text-xs text-ocean-900/50">
@@ -206,6 +227,112 @@ export function VillasView() {
           </ul>
         )}
       </Card>
+      {live && editing === "new" && <VillaEditor key="new" villa={null} onClose={() => setEditing(null)} />}
+      {live && selected && <VillaEditor key={selected.id} villa={selected} onClose={() => setEditing(null)} />}
     </ModuleFrame>
+  );
+}
+
+/** Alta y edición de una villa con su foto (bucket catalog, carpeta villas/). */
+function VillaEditor({ villa, onClose }: { villa: PartnerVilla | null; onClose: () => void }) {
+  const t = useTranslations("Admin");
+  const action = useServiceAction();
+  const [villaId] = useState(() => villa?.id ?? crypto.randomUUID());
+  const [form, setForm] = useState({
+    name: villa?.name ?? "",
+    locationEs: villa?.location.es ?? "",
+    locationEn: villa?.location.en ?? "",
+    descriptionEs: villa?.description?.es ?? "",
+    descriptionEn: villa?.description?.en ?? "",
+    websiteUrl: villa?.websiteUrl ?? "",
+    altEs: villa?.imageAlt.es ?? "",
+    altEn: villa?.imageAlt.en ?? "",
+  });
+  const [imagePath, setImagePath] = useState<string | null>(villa?.imagePath ?? null);
+  const [uploaded, setUploaded] = useState<string | null>(null);
+  const [uploading, setUploading] = useState(false);
+  const set = (key: keyof typeof form) => (event: { target: { value: string } }) => setForm({ ...form, [key]: event.target.value });
+
+  const upload = async (file: File | undefined) => {
+    if (!file) return;
+    setUploading(true);
+    const result = await action.run(() => catalogImages.uploadCatalogImage("villas", villaId, file));
+    setUploading(false);
+    if (result.ok) {
+      if (uploaded) void catalogImages.discardCatalogUpload(uploaded);
+      setUploaded(result.data.storagePath);
+      setImagePath(result.data.storagePath);
+    }
+  };
+
+  const close = () => {
+    if (uploaded) void catalogImages.discardCatalogUpload(uploaded);
+    onClose();
+  };
+
+  const save = async () => {
+    if (!imagePath) return;
+    const result = await action.run(() =>
+      peopleService.saveVilla(villaId, villa === null, {
+        name: form.name,
+        location: { es: form.locationEs, en: form.locationEn },
+        description: { es: form.descriptionEs, en: form.descriptionEn },
+        websiteUrl: form.websiteUrl,
+        imagePath,
+        imageAlt: { es: form.altEs, en: form.altEn },
+      }),
+    );
+    if (result.ok) {
+      setUploaded(null);
+      onClose();
+    }
+  };
+
+  const remove = async () => {
+    if (!villa || !window.confirm(t("villas.removeConfirm", { name: villa.name }))) return;
+    const result = await action.run(() => peopleService.removeVilla(villa.id));
+    if (result.ok) onClose();
+  };
+
+  return (
+    <Drawer
+      open
+      onClose={close}
+      title={villa ? t("villas.edit", { name: villa.name }) : t("villas.new")}
+      closeLabel={t("common.close")}
+      footer={
+        <div className="flex flex-wrap justify-between gap-2">
+          {villa ? <Button variant="danger" disabled={action.pending} onClick={remove}>{t("villas.remove")}</Button> : <span />}
+          <div className="flex gap-2">
+            <Button variant="secondary" onClick={close}>{t("common.cancel")}</Button>
+            <Button disabled={action.pending || uploading || !imagePath} onClick={save}>{t("common.save")}</Button>
+          </div>
+        </div>
+      }
+    >
+      <div className="space-y-4">
+        <RuleError error={action.error} />
+        <TextField label={t("villas.name")} required value={form.name} onChange={set("name")} maxLength={120} />
+        <div className="grid gap-4 sm:grid-cols-2">
+          <TextField label={t("villas.locationEs")} required value={form.locationEs} onChange={set("locationEs")} />
+          <TextField label={t("villas.locationEn")} required value={form.locationEn} onChange={set("locationEn")} />
+        </div>
+        <TextareaField label={t("villas.descriptionEs")} value={form.descriptionEs} onChange={set("descriptionEs")} rows={3} />
+        <TextareaField label={t("villas.descriptionEn")} value={form.descriptionEn} onChange={set("descriptionEn")} rows={3} />
+        <TextField label={t("villas.website")} hint={t("villas.websiteHint")} type="url" value={form.websiteUrl} onChange={set("websiteUrl")} placeholder="https://" />
+        <div className="space-y-2">
+          <p className="text-sm font-medium">{t("villas.photo")}</p>
+          <CatalogImage path={imagePath} alt={form.altEs || form.name} className="h-32 w-48" />
+          <label className="inline-flex cursor-pointer items-center gap-2 rounded-full border border-ocean-900/15 px-4 py-2 text-sm font-medium hover:bg-ocean-900/[0.04]">
+            <input type="file" accept={catalogImages.CATALOG_IMAGE_ACCEPT} className="sr-only" disabled={uploading} onChange={(event) => upload(event.target.files?.[0])} />
+            {uploading ? t("villas.uploading") : imagePath ? t("villas.replacePhoto") : t("villas.choosePhoto")}
+          </label>
+        </div>
+        <div className="grid gap-4 sm:grid-cols-2">
+          <TextField label={t("villas.altEs")} required value={form.altEs} onChange={set("altEs")} />
+          <TextField label={t("villas.altEn")} required value={form.altEn} onChange={set("altEn")} />
+        </div>
+      </div>
+    </Drawer>
   );
 }

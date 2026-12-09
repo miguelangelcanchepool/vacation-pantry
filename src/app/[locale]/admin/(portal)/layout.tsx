@@ -1,8 +1,7 @@
-import { Suspense } from "react";
+import { Suspense, type ReactNode } from "react";
 import { getLocale } from "next-intl/server";
 import { AccessIssue } from "@/components/admin/auth/access-issue";
 import { AuthLoading } from "@/components/admin/auth/auth-loading";
-import { RealPortalHome } from "@/components/admin/auth/real-portal-home";
 import { AdminRuntimeProvider } from "@/components/admin/runtime";
 import { AdminShell } from "@/components/admin/shell/admin-shell";
 import { redirect } from "@/i18n/navigation";
@@ -21,7 +20,7 @@ export default function PortalLayout({ children }: LayoutProps<"/[locale]/admin"
   if (getAdminDataSource() === "supabase") {
     return (
       <Suspense fallback={<AuthLoading />}>
-        <RealPortal />
+        <RealPortal>{children}</RealPortal>
       </Suspense>
     );
   }
@@ -29,11 +28,11 @@ export default function PortalLayout({ children }: LayoutProps<"/[locale]/admin"
 }
 
 /**
- * Portal real. En la Fase 1 los módulos aún no están conectados a la base:
- * se muestra la sesión verificada en lugar de las pantallas de demostración
- * (que nunca se renderizan en este modo).
+ * Portal real. Los módulos conectados (dashboard, tienda, perfiles fiscales y
+ * tipo de cambio) leen Supabase con la sesión del usuario y RLS; el resto
+ * muestra "pendiente de conexión" (ver `lib/admin/connection`).
  */
-async function RealPortal() {
+async function RealPortal({ children }: { children: ReactNode }) {
   const context = await getAdminContext();
   const locale = await getLocale();
 
@@ -52,9 +51,7 @@ async function RealPortal() {
       const { fullName, email, role, permissions } = context.account;
       return (
         <AdminRuntimeProvider value={{ mode: "supabase", account: { fullName, email, role, permissions } }}>
-          <AdminShell>
-            <RealPortalHome />
-          </AdminShell>
+          <AdminShell>{children}</AdminShell>
         </AdminRuntimeProvider>
       );
     }

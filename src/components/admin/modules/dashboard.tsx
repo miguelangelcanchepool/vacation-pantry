@@ -1,12 +1,14 @@
 "use client";
 
 import { useLocale, useTranslations } from "next-intl";
+import { useAdminRuntime } from "@/components/admin/runtime";
 import { Card, EmptyState, StatCard } from "@/components/admin/ui/layout";
 import { Icon, type IconName } from "@/components/admin/ui/icon";
 import { Link } from "@/i18n/navigation";
 import { formatDateTime, formatDay, formatTimeRange, formatUsdApprox } from "@/lib/admin/format";
 import { ORDER_STATUSES } from "@/lib/admin/statuses";
 import { dashboardService, useServiceQuery, type DashboardAlert } from "@/services/admin";
+import { LiveDashboardView } from "./live-dashboard";
 import { Loading, ModuleFrame, OrderStatusBadge, PaymentStatusBadge, useMoney, ZoneLabel } from "./shared";
 
 const ALERT_ICON: Record<DashboardAlert["kind"], IconName> = {
@@ -25,7 +27,12 @@ const ALERT_HREF: Record<DashboardAlert["kind"], string> = {
   unassignedDelivery: "/admin/deliveries",
 };
 
+/** Dashboard: datos reales disponibles en Supabase; datos ficticios en demo. */
 export function DashboardView() {
+  return useAdminRuntime().mode === "supabase" ? <LiveDashboardView /> : <DemoDashboardView />;
+}
+
+function DemoDashboardView() {
   const t = useTranslations("Admin.dashboard");
   const ts = useTranslations("Admin.status.order");
   const locale = useLocale();

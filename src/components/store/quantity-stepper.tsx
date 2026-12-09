@@ -7,11 +7,13 @@ type QuantityStepperProps = {
   value: number;
   onChange: (value: number) => void;
   min?: number;
+  /** Máximo por línea (99 o el máximo por pedido del producto). */
+  max?: number;
   size?: "sm" | "md";
   label?: string;
 };
 
-export function QuantityStepper({ value, onChange, min = 1, size = "md", label }: QuantityStepperProps) {
+export function QuantityStepper({ value, onChange, min = 1, max = MAX_QUANTITY, size = "md", label }: QuantityStepperProps) {
   const t = useTranslations("Store");
   const button =
     size === "sm"
@@ -38,8 +40,8 @@ export function QuantityStepper({ value, onChange, min = 1, size = "md", label }
       </output>
       <button
         type="button"
-        onClick={() => onChange(Math.min(MAX_QUANTITY, value + 1))}
-        disabled={value >= MAX_QUANTITY}
+        onClick={() => onChange(Math.min(max, value + 1))}
+        disabled={value >= max}
         aria-label={t("increase")}
         className={`${button} grid place-items-center rounded-full text-ocean-900 transition-colors hover:bg-shell-100 disabled:opacity-30`}
       >

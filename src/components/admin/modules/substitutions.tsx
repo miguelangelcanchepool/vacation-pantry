@@ -1,8 +1,8 @@
 "use client";
 
 import { useState } from "react";
+import { useAdminCan } from "@/components/admin/runtime";
 import { useLocale, useTranslations } from "next-intl";
-import { useDemoSession } from "@/components/admin/demo/demo-session";
 import { Badge } from "@/components/admin/ui/badge";
 import { Button } from "@/components/admin/ui/button";
 import { Drawer } from "@/components/admin/ui/drawer";
@@ -11,9 +11,8 @@ import { Card, EmptyState, Notice } from "@/components/admin/ui/layout";
 import { Tabs } from "@/components/admin/ui/tabs";
 import { Link } from "@/i18n/navigation";
 import { formatDateTime } from "@/lib/admin/format";
-import { can } from "@/lib/admin/permissions";
 import { hoursBetween, type ResponseChannel } from "@/lib/business-rules";
-import { substitutionsService, useServiceAction, useServiceQuery, type SubstitutionRow } from "@/services/admin";
+import { isSupabaseMode, substitutionsService, useServiceAction, useServiceQuery, type SubstitutionRow } from "@/services/admin";
 import { Loading, ModuleFrame, RuleError, SimulationNotice, useLocalized, useMoney } from "./shared";
 
 const CHANNELS: ResponseChannel[] = ["whatsapp", "phone", "email", "link"];
@@ -36,7 +35,8 @@ export function SubstitutionsView() {
   return (
     <ModuleFrame
       module="substitutions"
-      actions={<Button variant="secondary" icon="play" onClick={runJob} disabled={action.pending}>{t("substitutions.runExpiry")}</Button>}
+      // En Supabase el vencimiento lo hace la tarea programada (/api/cron/expire).
+      actions={isSupabaseMode() ? undefined : <Button variant="secondary" icon="play" onClick={runJob} disabled={action.pending}>{t("substitutions.runExpiry")}</Button>}
       notice={<Notice>{t("substitutions.rulesNote")}</Notice>}
     >
       {jobResult !== null && (
@@ -78,7 +78,7 @@ function SubstitutionList({ rows, now, onRespond }: { rows: SubstitutionRow[]; n
   const locale = useLocale();
   const money = useMoney();
   const text = useLocalized();
-  const { role } = useDemoSession();
+  const adminCan = useAdminCan();
   if (rows.length === 0) return <EmptyState icon="substitutions" title={t("substitutions.empty")} />;
 
   return (
@@ -116,7 +116,7 @@ function SubstitutionList({ rows, now, onRespond }: { rows: SubstitutionRow[]; n
               </p>
               {row.responseEvidence && <p className="mt-0.5 text-xs text-ocean-900/75">“{row.responseEvidence}”</p>}
             </div>
-            {onRespond && row.status === "pending" && !row.isExpired && can(role, "orders.operate") && (
+            {onRespond && row.status === "pending" && !row.isExpired && adminCan("orders.operate") && (
               <Button size="sm" onClick={() => onRespond(row)}>{t("substitutions.recordResponse")}</Button>
             )}
           </li>

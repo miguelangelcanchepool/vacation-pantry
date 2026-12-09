@@ -38,12 +38,24 @@ export function checkSubstituteProposal(input: {
   return ok;
 }
 
-/** Diferencia de precio (≤ 0 cuando el sustituto es más barato). */
+/**
+ * Importe de la línea sustituta: conserva el descuento proporcional de la línea
+ * original (cupón). Espejo de private.substitute_line_total (migración 2000).
+ */
+export function substituteLineTotal(newSubtotalCents: number, originalSubtotalCents: number, originalDiscountCents = 0): number {
+  const discount = originalSubtotalCents > 0 ? Math.round((newSubtotalCents * originalDiscountCents) / originalSubtotalCents) : 0;
+  return newSubtotalCents - Math.min(newSubtotalCents, discount);
+}
+
+/** Diferencia contra lo pagado en la línea (≤ 0 cuando el sustituto es más barato). */
 export function priceDifferenceCents(
   originalSubtotalCents: number,
   proposed: { unitPriceCents: number; quantity: number } | null,
+  originalDiscountCents = 0,
 ): number {
-  return proposed ? proposed.unitPriceCents * proposed.quantity - originalSubtotalCents : -originalSubtotalCents;
+  const paid = originalSubtotalCents - originalDiscountCents;
+  if (!proposed) return -paid;
+  return substituteLineTotal(proposed.unitPriceCents * proposed.quantity, originalSubtotalCents, originalDiscountCents) - paid;
 }
 
 export function substitutionExpiresAt(requestedAt: string, responseHours: number): string {

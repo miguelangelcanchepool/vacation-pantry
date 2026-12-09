@@ -1,11 +1,9 @@
 /**
- * Carrito ("tu despensa") de DEMOSTRACIÓN guardado en el navegador
- * (localStorage).
+ * Carrito ("tu despensa") guardado en el navegador (localStorage).
  *
- * - Nunca se envía a ningún servidor. Solo guarda ids de producto y
- *   cantidades (ningún dato personal).
- * - En producción, el pedido se validará y calculará en el servidor; este
- *   carrito solo es la selección del visitante.
+ * - Solo guarda ids de producto y cantidades (ningún dato personal).
+ * - Es solo la selección del visitante: al confirmar, la base de datos lee
+ *   precios, disponibilidad e impuestos actuales y calcula el pedido (V2 7.2).
  */
 export type CartLine = {
   itemId: string;
@@ -88,12 +86,14 @@ export const getServerSnapshot = (): Cart | null => null;
 
 // ── Operaciones ───────────────────────────────────────────────────────────
 
-export function addToCart(itemId: string, quantity: number) {
+/** Agrega unidades sin rebasar 99 ni el máximo por pedido del producto (`limit`). */
+export function addToCart(itemId: string, quantity: number, limit = MAX_QUANTITY) {
   const cart = read();
   const existing = cart.lines.find((l) => l.itemId === itemId);
+  const capped = (n: number) => Math.min(clamp(n), limit);
   const lines = existing
-    ? cart.lines.map((l) => (l.itemId === itemId ? { ...l, quantity: clamp(l.quantity + quantity) } : l))
-    : [...cart.lines, { itemId, quantity: clamp(quantity) }];
+    ? cart.lines.map((l) => (l.itemId === itemId ? { ...l, quantity: capped(l.quantity + quantity) } : l))
+    : [...cart.lines, { itemId, quantity: capped(quantity) }];
   write({ lines: lines.filter((l) => l.quantity > 0) });
 }
 

@@ -1,18 +1,21 @@
 "use client";
 
-import Image from "next/image";
 import { useMemo, useRef, useState } from "react";
 import { useLocale, useTranslations } from "next-intl";
 import { useSearchParams } from "next/navigation";
 import type { Locale } from "@/i18n/routing";
-import { HIGHLIGHTS, type Category, type CategoryId, type Product } from "@/lib/catalog/types";
+import { HIGHLIGHTS, type Category, type Product } from "@/lib/catalog/types";
 import { ProductCard } from "./product-card";
+import { ProductPhoto } from "./product-photo";
+import { useStoreContext } from "./store-context";
 import { ProductRail } from "./product-rail";
 
 type CatalogBrowserProps = {
   products: Product[];
+  /** Todas las categorías visibles (principales y subcategorías). */
   categories: Category[];
-  initialCategory?: CategoryId | null;
+  /** Slug de la categoría o subcategoría elegida. */
+  initialCategory?: string | null;
   initialQuery?: string;
 };
 
@@ -21,7 +24,7 @@ const normalize = (text: string) =>
   text.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase().trim();
 
 /** Refleja búsqueda y categoría en la URL (enlaces compartibles, botón atrás). */
-function syncUrl(category: CategoryId | null, query: string) {
+function syncUrl(category: string | null, query: string) {
   const params = new URLSearchParams(window.location.search);
   if (category) params.set("category", category);
   else params.delete("category");
@@ -46,23 +49,40 @@ export function CatalogBrowser({
 }: CatalogBrowserProps) {
   const t = useTranslations("Catalog");
   const locale = useLocale() as Locale;
-  const [category, setCategory] = useState<CategoryId | null>(initialCategory);
+  const { demo } = useStoreContext();
+  const [category, setCategory] = useState<string | null>(initialCategory);
   const [query, setQuery] = useState(initialQuery);
   const topRef = useRef<HTMLDivElement>(null);
 
+  // Una categoría principal incluye los productos de sus subcategorías.
+  const topCategories = useMemo(() => categories.filter((c) => c.parentId === null), [categories]);
+  const idsUnder = useMemo(() => {
+    const map = new Map<string, Set<string>>();
+    for (const c of categories) {
+      const ids = new Set([c.id, ...categories.filter((child) => child.parentId === c.id).map((child) => child.id)]);
+      map.set(c.slug, ids);
+    }
+    return map;
+  }, [categories]);
+  const countFor = (c: Category) => products.filter((p) => idsUnder.get(c.slug)?.has(p.categoryId)).length;
+  const shownTop = topCategories.filter((c) => countFor(c) > 0);
+
   const isFiltering = category !== null || normalize(query) !== "";
-  const activeCategory = categories.find((c) => c.id === category) ?? null;
+  const activeCategory = categories.find((c) => c.slug === category) ?? null;
+  const activeTop = activeCategory?.parentId ? (categories.find((c) => c.id === activeCategory.parentId) ?? null) : activeCategory;
+  const subcategories = activeTop ? categories.filter((c) => c.parentId === activeTop.id && countFor(c) > 0) : [];
 
   const visible = useMemo(() => {
     const q = normalize(query);
+    const allowed = category ? idsUnder.get(category) : null;
     return products.filter((p) => {
-      if (category && p.categoryId !== category) return false;
+      if (allowed && !allowed.has(p.categoryId)) return false;
       if (!q) return true;
-      return [p.name.es, p.name.en, p.description[locale]].some((text) => normalize(text).includes(q));
+      return [p.name.es, p.name.en, p.brand ?? "", p.description[locale]].some((text) => normalize(text).includes(q));
     });
-  }, [products, category, query, locale]);
+  }, [products, category, query, locale, idsUnder]);
 
-  function selectCategory(next: CategoryId | null) {
+  function selectCategory(next: string | null) {
     setCategory(next);
     syncUrl(next, query);
     // Si el usuario eligió la categoría desde más abajo, lo regresamos a los resultados.
@@ -129,15 +149,33 @@ export function CatalogBrowser({
               </span>
             </CategoryTile>
           </li>
-          {categories.map((c) => (
+          {shownTop.map((c) => (
             <li key={c.id} className="shrink-0">
-              <CategoryTile active={category === c.id} label={c.name[locale]} onClick={() => selectCategory(c.id)}>
-                <Image src={c.image} alt="" fill sizes="96px" className="object-cover" />
+              <CategoryTile active={activeTop?.id === c.id} label={c.name[locale]} onClick={() => selectCategory(c.slug)}>
+                <ProductPhoto src={c.image} alt="" fallbackLabel={c.name[locale]} sizes="96px" />
               </CategoryTile>
             </li>
           ))}
         </ul>
       </nav>
+
+      {subcategories.length > 0 && activeTop && (
+        <nav aria-label={t("subcategoriesLabel")} className="mt-4 flex flex-wrap gap-2">
+          {[activeTop, ...subcategories].map((c) => (
+            <button
+              key={c.id}
+              type="button"
+              aria-pressed={category === c.slug}
+              onClick={() => selectCategory(c.slug)}
+              className={`rounded-full border px-3.5 py-1.5 text-xs font-semibold transition-colors ${
+                category === c.slug ? "border-ocean-900 bg-ocean-900 text-shell-50" : "border-ocean-900/15 bg-white text-ocean-900/75 hover:text-ocean-950"
+              }`}
+            >
+              {c.id === activeTop.id ? t("allIn", { name: c.name[locale] }) : c.name[locale]}
+            </button>
+          ))}
+        </nav>
+      )}
 
       {isFiltering ? (
         <section aria-labelledby="results-title" className="mt-10">
@@ -188,7 +226,7 @@ export function CatalogBrowser({
               id={`rail-${highlight}`}
               eyebrow={t(`sections.${highlight}.eyebrow`)}
               title={t(`sections.${highlight}.title`)}
-              note={t("demoSelection")}
+              note={demo ? t("demoSelection") : undefined}
               products={products.filter((p) => p.highlights.includes(highlight))}
               eager={index === 0}
             />
@@ -200,15 +238,15 @@ export function CatalogBrowser({
               {t("aisleTitle")}
             </h2>
             <div className="mt-8 space-y-12">
-              {categories.map((c) => {
-                const inCategory = products.filter((p) => p.categoryId === c.id);
+              {shownTop.map((c) => {
+                const inCategory = products.filter((p) => idsUnder.get(c.slug)?.has(p.categoryId));
                 if (inCategory.length === 0) return null;
                 return (
                   <section key={c.id} aria-labelledby={`aisle-${c.id}`}>
                     <div className="flex items-end justify-between gap-4 border-b border-ocean-900/10 pb-3">
                       <div className="flex items-center gap-3">
                         <span className="relative size-10 shrink-0 overflow-hidden rounded-full bg-shell-100">
-                          <Image src={c.image} alt="" fill sizes="40px" className="object-cover" />
+                          <ProductPhoto src={c.image} alt="" fallbackLabel={c.name[locale]} sizes="40px" />
                         </span>
                         <h3 id={`aisle-${c.id}`} className="text-lg font-semibold text-ocean-950">
                           {c.name[locale]}
@@ -216,7 +254,7 @@ export function CatalogBrowser({
                       </div>
                       <button
                         type="button"
-                        onClick={() => selectCategory(c.id)}
+                        onClick={() => selectCategory(c.slug)}
                         className="shrink-0 text-sm font-semibold text-lagoon-600 underline-offset-4 hover:underline"
                       >
                         {t("seeAll", { count: inCategory.length })}
@@ -283,9 +321,7 @@ function CategoryTile({
 export function CatalogBrowserFromUrl(props: Omit<CatalogBrowserProps, "initialCategory" | "initialQuery">) {
   const params = useSearchParams();
   const rawCategory = params.get("category");
-  const initialCategory = props.categories.some((c) => c.id === rawCategory)
-    ? (rawCategory as CategoryId)
-    : null;
+  const initialCategory = props.categories.some((c) => c.slug === rawCategory) ? rawCategory : null;
   const initialQuery = params.get("q") ?? "";
   // Sin `key`: replaceState actualiza los parámetros en cada tecla y
   // remontar el componente haría perder el foco del buscador.

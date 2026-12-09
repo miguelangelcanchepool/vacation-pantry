@@ -2,6 +2,7 @@ import { getTranslations } from "next-intl/server";
 import { Logo } from "@/components/brand/logo";
 import { CartLink } from "@/components/cart/cart-link";
 import { LocaleSwitcher } from "@/components/locale-switcher";
+import { CurrencySwitcher } from "@/components/store/currency-switcher";
 import { Link } from "@/i18n/navigation";
 import { MobileMenu } from "./mobile-menu";
 import { navItems } from "./nav-links";
@@ -31,7 +32,8 @@ export async function SiteHeader() {
         </nav>
 
         <div className="flex items-center gap-2 sm:gap-3">
-          <div className="hidden md:block">
+          <div className="hidden items-center gap-2 md:flex">
+            <CurrencySwitcher />
             <LocaleSwitcher />
           </div>
           <CartLink />
@@ -42,7 +44,10 @@ export async function SiteHeader() {
             {cta.label}
           </Link>
           <MobileMenu menuLabel={t("menu")} links={links} cta={cta}>
-            <LocaleSwitcher />
+            <div className="flex items-center gap-2">
+              <CurrencySwitcher />
+              <LocaleSwitcher />
+            </div>
           </MobileMenu>
         </div>
       </div>

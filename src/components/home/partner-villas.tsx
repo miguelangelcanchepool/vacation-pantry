@@ -1,26 +1,42 @@
 import { getLocale, getTranslations } from "next-intl/server";
 import { partnerVillas } from "@/content/partner-villas";
+import { listPublishedVillas } from "@/lib/villas/repository";
 import { SectionHeading } from "./section-heading";
 import { VillaCarousel, type VillaCard } from "./villa-carousel";
 
-/** "Our Partner Villas": propiedades con colaboración comercial (por ahora, ejemplos de demostración). */
+/**
+ * "Our Partner Villas": villas publicadas en el portal (modo Supabase). Los
+ * ejemplos ficticios de src/content solo aparecen en la demostración.
+ */
 export async function PartnerVillas() {
   const t = await getTranslations("PartnerVillas");
   const catalog = await getTranslations("Catalog");
   const locale = (await getLocale()) === "en" ? "en" : "es";
 
-  if (partnerVillas.length === 0) return null;
-
-  const villas: VillaCard[] = partnerVillas.map((villa) => ({
-    id: villa.id,
-    name: villa.name,
-    location: villa.location[locale],
-    image: villa.image,
-    imageAlt: villa.imageAlt[locale],
-    url: villa.url,
-    badge: villa.demo ? t("demoBadge") : undefined,
-  }));
-  const hasDemo = partnerVillas.some((villa) => villa.demo);
+  const published = await listPublishedVillas();
+  const villas: VillaCard[] =
+    published === null
+      ? partnerVillas.map((villa) => ({
+          id: villa.id,
+          name: villa.name,
+          location: villa.location[locale],
+          image: villa.image,
+          imageAlt: villa.imageAlt[locale],
+          url: villa.url,
+          badge: villa.demo ? t("demoBadge") : undefined,
+        }))
+      : published
+          .filter((villa) => villa.imageUrl)
+          .map((villa) => ({
+            id: villa.id,
+            name: villa.name,
+            location: villa.location[locale],
+            image: villa.imageUrl!,
+            imageAlt: villa.imageAlt[locale],
+            url: villa.websiteUrl ?? undefined,
+          }));
+  if (villas.length === 0) return null;
+  const hasDemo = published === null && partnerVillas.some((villa) => villa.demo);
 
   return (
     <section id="partner-villas" aria-labelledby="partner-villas-title" className="bg-shell-100 py-20 sm:py-28">

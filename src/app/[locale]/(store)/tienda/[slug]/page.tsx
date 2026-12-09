@@ -1,18 +1,20 @@
 import type { Metadata } from "next";
-import Image from "next/image";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
 import { getLocale, getTranslations } from "next-intl/server";
 import { AddToCart } from "@/components/store/add-to-cart";
 import { PriceTag } from "@/components/store/price-tag";
 import { ProductCard } from "@/components/store/product-card";
+import { ProductPhoto } from "@/components/store/product-photo";
 import { Link } from "@/i18n/navigation";
 import type { Locale } from "@/i18n/routing";
 import { getProductBySlug, listCategories, listProductSlugs, listRelatedProducts } from "@/lib/catalog/repository";
 
 export async function generateStaticParams() {
   const slugs = await listProductSlugs();
-  return slugs.map((slug) => ({ slug }));
+  // Con Cache Components se necesita al menos un parámetro conocido; un
+  // catálogo vacío solo genera la página 404.
+  return slugs.length > 0 ? slugs.map((slug) => ({ slug })) : [{ slug: "sin-productos" }];
 }
 
 async function currentLocale(): Promise<Locale> {
@@ -26,7 +28,7 @@ export async function generateMetadata({ params }: PageProps<"/[locale]/tienda/[
   const locale = await currentLocale();
   return {
     title: `${product.name[locale]} · Vacation Pantry`,
-    description: product.description[locale],
+    description: product.description[locale] || undefined,
   };
 }
 
@@ -72,6 +74,8 @@ async function ProductDetails({ params }: { params: PageProps<"/[locale]/tienda/
   const store = await getTranslations("Store");
   const [categories, related] = await Promise.all([listCategories(), listRelatedProducts(product)]);
   const category = categories.find((c) => c.id === product.categoryId);
+  const parent = category?.parentId ? categories.find((c) => c.id === category.parentId) : undefined;
+  const trail = [parent, category].filter((c) => c !== undefined);
 
   return (
     <>
@@ -82,16 +86,14 @@ async function ProductDetails({ params }: { params: PageProps<"/[locale]/tienda/
               {store("shop")}
             </Link>
           </li>
-          {category && (
-            <>
-              <li aria-hidden="true">/</li>
-              <li>
-                <Link href={`/tienda?category=${category.id}`} className="hover:text-lagoon-600">
-                  {category.name[locale]}
-                </Link>
-              </li>
-            </>
-          )}
+          {trail.map((c) => (
+            <li key={c.id} className="flex items-center gap-2">
+              <span aria-hidden="true">/</span>
+              <Link href={`/tienda?category=${c.slug}`} className="hover:text-lagoon-600">
+                {c.name[locale]}
+              </Link>
+            </li>
+          ))}
           <li aria-hidden="true">/</li>
           <li aria-current="page" className="font-medium text-ocean-950">
             {product.name[locale]}
@@ -101,13 +103,12 @@ async function ProductDetails({ params }: { params: PageProps<"/[locale]/tienda/
 
       <div className="mt-6 grid gap-8 md:grid-cols-2 lg:gap-16">
         <div className="relative aspect-square overflow-hidden rounded-3xl bg-shell-100">
-          <Image
+          <ProductPhoto
             src={product.image}
-            alt={product.name[locale]}
-            fill
+            alt={product.imageAlt?.[locale] ?? product.name[locale]}
+            fallbackLabel={product.name[locale]}
             preload
             sizes="(min-width: 768px) 50vw, 100vw"
-            className="object-cover"
           />
         </div>
 
@@ -118,14 +119,18 @@ async function ProductDetails({ params }: { params: PageProps<"/[locale]/tienda/
           <h1 className="mt-3 font-display text-3xl leading-tight font-medium tracking-tight sm:text-5xl">
             {product.name[locale]}
           </h1>
-          <p className="mt-2 text-sm text-ocean-900/60">{product.unit[locale]}</p>
+          <p className="mt-2 text-sm text-ocean-900/60">
+            {product.unit[locale]}
+            {product.brand && <> · {product.brand}</>}
+          </p>
           <div className="mt-6">
-            <PriceTag cents={product.priceCents} size="lg" />
+            <PriceTag cents={product.priceCents} compareAtCents={product.compareAtPriceCents} size="lg" />
           </div>
-          <p className="mt-6 text-lg leading-relaxed text-ocean-900/75">{product.description[locale]}</p>
+          {product.description[locale] && <p className="mt-6 text-lg leading-relaxed text-ocean-900/75">{product.description[locale]}</p>}
 
           <div className="mt-8 border-t border-ocean-900/10 pt-8">
-            <AddToCart itemId={product.id} layout="detail" />
+            <AddToCart product={product} layout="detail" />
+            {product.maxPerOrder && <p className="mt-2 text-xs text-ocean-900/55">{t("maxPerOrder", { count: product.maxPerOrder })}</p>}
           </div>
 
           <div className="mt-8 rounded-2xl bg-lagoon-100/60 p-5 text-sm leading-relaxed text-ocean-900/80">

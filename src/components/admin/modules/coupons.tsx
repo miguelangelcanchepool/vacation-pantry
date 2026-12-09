@@ -1,8 +1,8 @@
 "use client";
 
 import { useState } from "react";
+import { useAdminCan } from "@/components/admin/runtime";
 import { useLocale, useTranslations } from "next-intl";
-import { useDemoSession } from "@/components/admin/demo/demo-session";
 import { Badge } from "@/components/admin/ui/badge";
 import { Button } from "@/components/admin/ui/button";
 import { DataTable, type Column } from "@/components/admin/ui/data-table";
@@ -11,7 +11,6 @@ import { SelectField, Switch, TextareaField, TextField } from "@/components/admi
 import { Card, EmptyState, Notice } from "@/components/admin/ui/layout";
 import { Link } from "@/i18n/navigation";
 import { formatDate } from "@/lib/admin/format";
-import { can } from "@/lib/admin/permissions";
 import { cancunInstant, type CouponLifecycle, type DiscountType } from "@/lib/business-rules";
 import { couponsService, useServiceAction, useServiceQuery, type CouponRow } from "@/services/admin";
 import { Loading, ModuleFrame, RuleError, useMoney } from "./shared";
@@ -28,7 +27,7 @@ export function CouponsView() {
   const t = useTranslations("Admin");
   const locale = useLocale();
   const money = useMoney();
-  const { role } = useDemoSession();
+  const adminCan = useAdminCan();
   const { data } = useServiceQuery(() => couponsService.listCoupons());
   const action = useServiceAction();
   const [creating, setCreating] = useState(false);
@@ -67,7 +66,7 @@ export function CouponsView() {
       key: "active",
       header: t("catalog.colActive"),
       cell: (row) => (
-        <Switch hideLabel label={t("catalog.activeLabel", { name: row.code })} checked={row.isActive} disabled={!can(role, "coupons.write")}
+        <Switch hideLabel label={t("catalog.activeLabel", { name: row.code })} checked={row.isActive} disabled={!adminCan("coupons.write")}
           onChange={(next) => action.run(() => couponsService.setCouponActive(row.id, next))} />
       ),
     },
@@ -77,7 +76,7 @@ export function CouponsView() {
     <ModuleFrame
       module="coupons"
       notice={<Notice>{t("coupons.rulesNote")}</Notice>}
-      actions={can(role, "coupons.write") && <Button icon="plus" onClick={() => setCreating(true)}>{t("coupons.new")}</Button>}
+      actions={adminCan("coupons.write") && <Button icon="plus" onClick={() => setCreating(true)}>{t("coupons.new")}</Button>}
     >
       <RuleError error={action.error} />
       <Card padded={false}>

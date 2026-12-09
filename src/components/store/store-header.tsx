@@ -1,9 +1,11 @@
+import { Suspense } from "react";
 import { getTranslations } from "next-intl/server";
 import { Logo } from "@/components/brand/logo";
 import { CartLink } from "@/components/cart/cart-link";
 import { LocaleSwitcher } from "@/components/locale-switcher";
 import { Link } from "@/i18n/navigation";
-import { StoreNav } from "./store-nav";
+import { CurrencySwitcher } from "./currency-switcher";
+import { StoreNav, StoreNavLinks } from "./store-nav";
 
 export async function StoreHeader() {
   const t = await getTranslations("Store");
@@ -21,18 +23,26 @@ export async function StoreHeader() {
         <Link href="/" aria-label={header("home")} className="shrink-0">
           <Logo />
         </Link>
-        <StoreNav links={links} label={t("navLabel")} className="hidden md:flex" />
+        {/* Lo que depende de la URL va en Suspense para no bloquear el prerender de rutas dinámicas. */}
+        <Suspense fallback={<StoreNavLinks links={links} label={t("navLabel")} className="hidden md:flex" />}>
+          <StoreNav links={links} label={t("navLabel")} className="hidden md:flex" />
+        </Suspense>
         <div className="flex items-center gap-2.5">
-          <LocaleSwitcher />
+          <CurrencySwitcher />
+          <Suspense fallback={<span aria-hidden="true" className="inline-block h-8 w-[5.25rem]" />}>
+            <LocaleSwitcher />
+          </Suspense>
           <CartLink />
         </div>
       </div>
       {/* En móvil, la navegación de la tienda queda siempre visible debajo */}
-      <StoreNav
-        links={links}
-        label={t("navLabel")}
-        className="no-scrollbar flex overflow-x-auto border-t border-ocean-900/10 px-5 py-2 md:hidden"
-      />
+      <Suspense fallback={<StoreNavLinks links={links} label={t("navLabel")} className="no-scrollbar flex overflow-x-auto border-t border-ocean-900/10 px-5 py-2 md:hidden" />}>
+        <StoreNav
+          links={links}
+          label={t("navLabel")}
+          className="no-scrollbar flex overflow-x-auto border-t border-ocean-900/10 px-5 py-2 md:hidden"
+        />
+      </Suspense>
     </header>
   );
 }

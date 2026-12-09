@@ -1,8 +1,8 @@
 "use client";
 
 import { useState } from "react";
+import { useAdminCan } from "@/components/admin/runtime";
 import { useLocale, useTranslations } from "next-intl";
-import { useDemoSession } from "@/components/admin/demo/demo-session";
 import { Button } from "@/components/admin/ui/button";
 import { DataTable, type Column } from "@/components/admin/ui/data-table";
 import { Drawer } from "@/components/admin/ui/drawer";
@@ -10,9 +10,8 @@ import { FilterSelect, TextareaField, TextField } from "@/components/admin/ui/fo
 import { Card, EmptyState, Notice } from "@/components/admin/ui/layout";
 import { Link } from "@/i18n/navigation";
 import { formatDateTime } from "@/lib/admin/format";
-import { can } from "@/lib/admin/permissions";
 import { PAYMENT_STATUSES } from "@/lib/admin/statuses";
-import { paymentsService, useServiceAction, useServiceQuery, type PaymentRow } from "@/services/admin";
+import { isSupabaseMode, paymentsService, useServiceAction, useServiceQuery, type PaymentRow } from "@/services/admin";
 import { Detail, FilterBar, Loading, ModuleFrame, OrderStatusBadge, PaymentStatusBadge, RuleError, useMoney } from "./shared";
 
 export function PaymentsView() {
@@ -55,7 +54,7 @@ export function PaymentsView() {
   ];
 
   return (
-    <ModuleFrame module="payments" notice={<Notice tone="warning">{t("payments.noRealPayments")}</Notice>}>
+    <ModuleFrame module="payments" notice={isSupabaseMode() ? undefined : <Notice tone="warning">{t("payments.noRealPayments")}</Notice>}>
       <Card padded={false}>
         <FilterBar>
           <FilterSelect label={t("payments.colStatus")} value={status} onChange={(event) => setStatus(event.target.value)} className="sm:w-56">
@@ -84,18 +83,22 @@ function PaymentDrawer({ payment, onClose }: { payment: PaymentRow; onClose: () 
   const t = useTranslations("Admin");
   const locale = useLocale();
   const money = useMoney();
-  const { role } = useDemoSession();
+  const adminCan = useAdminCan();
   const action = useServiceAction();
   const [reference, setReference] = useState("");
   const [amount, setAmount] = useState("");
   const [reason, setReason] = useState("");
+  const [received, setReceived] = useState("");
+  const [bankReferences, setBankReferences] = useState<Record<string, string>>({});
+  const live = isSupabaseMode();
+  const toCents = (value: string) => Math.round(Number(value.replace(",", ".")) * 100);
 
   const canVerify = payment.providerCode === "bank_transfer" && (payment.status === "pending" || payment.status === "in_process") && payment.orderStatus === "pending_payment";
-  const canSimulate = payment.providerCode === "mercadopago" && (payment.status === "pending" || payment.status === "in_process") && payment.orderStatus === "pending_payment";
+  const canSimulate = !live && payment.providerCode === "mercadopago" && (payment.status === "pending" || payment.status === "in_process") && payment.orderStatus === "pending_payment";
   const canRefund = payment.refundableCents > 0;
 
   const refund = async () => {
-    const cents = Math.round(Number(amount.replace(",", ".")) * 100);
+    const cents = toCents(amount);
     const result = await action.run(() => paymentsService.createRefund(payment.id, cents, reason));
     if (result.ok) {
       setAmount("");
@@ -129,8 +132,19 @@ function PaymentDrawer({ payment, onClose }: { payment: PaymentRow; onClose: () 
           <section className="space-y-3 rounded-xl border border-ocean-900/10 p-4">
             <h3 className="text-sm font-semibold">{t("payments.verifyTitle")}</h3>
             <p className="text-xs text-ocean-900/60">{t("payments.verifyHint")}</p>
-            <TextField label={t("payments.reference")} value={reference} onChange={(event) => setReference(event.target.value)} disabled={!can(role, "payments.verify")} />
-            <Button disabled={!can(role, "payments.verify") || action.pending} onClick={() => action.run(() => paymentsService.verifyTransfer(payment.id, reference))}>
+            {live && (
+              <TextField
+                label={t("payments.receivedAmount")}
+                hint={t("payments.receivedHint", { total: money(payment.amountCents) })}
+                inputMode="decimal"
+                placeholder="0.00"
+                value={received}
+                onChange={(event) => setReceived(event.target.value)}
+                disabled={!adminCan("payments.verify")}
+              />
+            )}
+            <TextField label={t("payments.reference")} value={reference} onChange={(event) => setReference(event.target.value)} disabled={!adminCan("payments.verify")} />
+            <Button disabled={!adminCan("payments.verify") || action.pending || (live && !(toCents(received) > 0))} onClick={() => action.run(() => paymentsService.verifyTransfer(payment.id, reference, live ? toCents(received) : undefined))}>
               {t("payments.verify")}
             </Button>
           </section>
@@ -146,10 +160,10 @@ function PaymentDrawer({ payment, onClose }: { payment: PaymentRow; onClose: () 
           </section>
         )}
 
-        {canRefund && can(role, "refunds.create") && (
+        {canRefund && adminCan("refunds.create") && (
           <section className="space-y-3 rounded-xl border border-ocean-900/10 p-4">
             <h3 className="text-sm font-semibold">{t("payments.refundTitle")}</h3>
-            <p className="text-xs text-ocean-900/60">{t("payments.refundHint", { max: money(payment.refundableCents) })}</p>
+            <p className="text-xs text-ocean-900/60">{t(live ? "payments.refundHintLive" : "payments.refundHint", { max: money(payment.refundableCents) })}</p>
             <TextField label={t("payments.refundAmount")} inputMode="decimal" placeholder="0.00" value={amount} onChange={(event) => setAmount(event.target.value)} />
             <TextareaField label={t("orders.reason")} required value={reason} onChange={(event) => setReason(event.target.value)} rows={2} />
             <Button variant="danger" disabled={action.pending} onClick={refund}>{t("payments.refund")}</Button>
@@ -164,6 +178,32 @@ function PaymentDrawer({ payment, onClose }: { payment: PaymentRow; onClose: () 
                 <li key={item.id} className="rounded-xl bg-shell-50 px-3.5 py-2.5">
                   <div className="flex justify-between gap-3"><span>{item.reason}</span><span className="tabular-nums">−{money(item.amountCents)}</span></div>
                   <p className="text-xs text-ocean-900/60">{formatDateTime(item.createdAt, locale)} · {item.requestedByName ?? "—"} · {t(`payments.refundStatus.${item.status}`)}</p>
+                  {live && (item.status === "pending" || item.status === "processing") && adminCan("refunds.create") && (
+                    <div className="mt-2 space-y-2 border-t border-ocean-900/10 pt-2">
+                      {payment.providerCode === "bank_transfer" ? (
+                        <>
+                          <p className="text-xs text-ocean-900/60">{t("payments.refundBankHint")}</p>
+                          <TextField
+                            label={t("payments.refundBankReference")}
+                            value={bankReferences[item.id] ?? ""}
+                            onChange={(event) => setBankReferences((current) => ({ ...current, [item.id]: event.target.value }))}
+                          />
+                          <div className="flex flex-wrap gap-2">
+                            <Button size="sm" disabled={action.pending} onClick={() => action.run(() => paymentsService.processRefund(item.id, bankReferences[item.id] ?? ""))}>
+                              {t("payments.refundMarkDone")}
+                            </Button>
+                            <Button size="sm" variant="secondary" disabled={action.pending} onClick={() => action.run(() => paymentsService.failRefund(item.id))}>
+                              {t("payments.refundMarkFailed")}
+                            </Button>
+                          </div>
+                        </>
+                      ) : (
+                        <Button size="sm" disabled={action.pending} onClick={() => action.run(() => paymentsService.processRefund(item.id, null))}>
+                          {t("payments.refundSendGateway")}
+                        </Button>
+                      )}
+                    </div>
+                  )}
                 </li>
               ))}
             </ul>

@@ -5,11 +5,13 @@
   "scripts": {
     "dev": "next dev",
     "build": "next build",
+    "test": "node --import ./tests/register.mjs --test \"tests/**/*.test.mts\"",
     "start": "next start",
     "lint": "eslint",
     "typecheck": "next typegen && tsc --noEmit",
     "check": "npm run lint && npm run typecheck && npm run build",
-    "supabase:check": "node --env-file-if-exists=.env.local scripts/check-supabase.mjs"
+    "supabase:check": "node --env-file-if-exists=.env.local scripts/check-supabase.mjs",
+    "check:production": "node --env-file-if-exists=.env.local scripts/check-production.mjs"
   },
   "dependencies": {
     "@supabase/ssr": "^0.12.7",

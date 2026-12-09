@@ -7,11 +7,14 @@
  * operativa.
  * Fotografías: Unsplash (licencia de uso libre), provisionales.
  */
-import type { Category, CategoryId, Highlight, Localized, Product } from "./types";
+import type { Category, Highlight, Localized, Product } from "./types";
+
+type DemoCategoryId = "produce" | "dairy" | "bakery" | "meat" | "snacks" | "beverages" | "pantry" | "cleaning" | "personal";
+type DemoCategory = Pick<Category, "name" | "description"> & { id: DemoCategoryId; image: string };
 
 const img = (id: string) => `https://images.unsplash.com/${id}`;
 
-export const demoCategories: Category[] = [
+const rawCategories: DemoCategory[] = [
   {
     id: "produce",
     name: { es: "Frutas y verduras", en: "Fruits & Vegetables" },
@@ -68,6 +71,14 @@ export const demoCategories: Category[] = [
   },
 ];
 
+/** En la demostración el id de la categoría también es su slug. */
+export const demoCategories: Category[] = rawCategories.map((category, index) => ({
+  ...category,
+  slug: category.id,
+  parentId: null,
+  sortOrder: index,
+}));
+
 /**
  * Secciones comerciales de DEMOSTRACIÓN (Best Sellers, Recommended…).
  * Selección hecha a mano: no hay datos de ventas reales.
@@ -81,7 +92,7 @@ const demoHighlights: Record<Highlight, string[]> = {
 
 function product(
   slug: string,
-  categoryId: CategoryId,
+  categoryId: DemoCategoryId,
   name: Localized,
   description: Localized,
   unit: Localized,
@@ -89,7 +100,22 @@ function product(
   photo: string,
 ): Product {
   const highlights = (Object.keys(demoHighlights) as Highlight[]).filter((h) => demoHighlights[h].includes(slug));
-  return { id: slug, slug, categoryId, name, description, unit, priceCents, image: img(photo), highlights };
+  return {
+    id: slug,
+    slug,
+    categoryId,
+    brand: null,
+    name,
+    description,
+    unit,
+    priceCents,
+    compareAtPriceCents: null,
+    availability: "available",
+    maxPerOrder: null,
+    image: img(photo),
+    imageAlt: null,
+    highlights,
+  };
 }
 
 const piece = { es: "1 pieza", en: "1 piece" };

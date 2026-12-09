@@ -6,6 +6,7 @@
  * Campos marcados DEMO no existen (todavía) en V2: son provisionales y no
  * representan una decisión de arquitectura.
  */
+import type { IepsQuotaMeasure } from "@/lib/business-rules/taxes";
 import type { AdminRole } from "@/lib/admin/permissions";
 import type { OrderStatus, PaymentStatus } from "@/lib/admin/statuses";
 import type {
@@ -59,9 +60,34 @@ export type Product = {
   maxPerOrder: number | null;
   isActive: boolean;
   sortOrder: number;
-  /** Fotografía pendiente de Storage. */
-  imagePath: string | null;
   updatedAt: string;
+};
+
+/** Secciones comerciales (V2 4.1 product_highlights). */
+export const PRODUCT_HIGHLIGHTS = ["bestSeller", "recommended", "popular", "featured"] as const;
+export type ProductHighlight = (typeof PRODUCT_HIGHLIGHTS)[number];
+
+export type ProductHighlightRow = { productId: string; highlight: ProductHighlight; sortOrder: number };
+
+/** Costo estimado (V2 4.1 product_cost_estimates): privado, permisos costs.read / costs.write. */
+export type ProductCostEstimate = {
+  productId: string;
+  estimatedCostCents: number;
+  preferredSupplier: string | null;
+  updatedAt: string;
+};
+
+/** Fotografía de un producto (V2 4.1): ruta en el bucket `catalog`, nunca la URL. */
+export type ProductImage = {
+  id: string;
+  productId: string;
+  /** `products/{product_id}/{uuid}.webp`. En la demostración, una URL temporal del navegador. */
+  storagePath: string;
+  alt: Localized;
+  width: number | null;
+  height: number | null;
+  isPrimary: boolean;
+  sortOrder: number;
 };
 
 export type TaxProfile = {
@@ -72,8 +98,20 @@ export type TaxProfile = {
   ivaTreatment: TaxTreatment | null;
   ivaRate: number | null;
   iepsRate: number | null;
-  iepsFixedCentsPerUnit: number | null;
+  /** Cuota específica de IEPS en centavos por medida (versión vigente). */
+  iepsQuotaCents: number | null;
+  iepsQuotaMeasure: IepsQuotaMeasure | null;
+  /** Día desde el que rige la tasa vigente; `null` = sin tasa vigente (no se puede vender). */
+  validFrom: string | null;
+  /** Próximo cambio de tasa programado. */
+  nextChangeOn: string | null;
   satProductCode: string | null;
+  /** CFDI 4.0 ObjetoImp (01–04). */
+  satTaxObject: string | null;
+  isDefault: boolean;
+  /** Validación del contador (fecha); `null` = pendiente. */
+  validatedAt: string | null;
+  validationNotes: string | null;
   notes: string | null;
   isActive: boolean;
 };
@@ -87,6 +125,9 @@ export type StoreSettings = {
   /** `null` = tarifa aún no definida (en V2 es obligatoria). */
   deliveryFeeCents: number | null;
   deliveryFeeTaxProfileId: string | null;
+  /** CFDI: clave de producto/servicio y de unidad del concepto de entrega. */
+  deliverySatProductCode: string | null;
+  deliverySatUnitCode: string | null;
   pricesIncludeTax: boolean;
   unpaidOrderExpiryHours: number;
   substitutionResponseHours: number;
@@ -210,6 +251,10 @@ export type Order = {
   discountCents: number;
   deliveryFeeCents: number | null;
   totalCents: number;
+  /** Impuestos incluidos en el total (productos y entrega). `null` en demostración o pedidos previos a la migración 2000. */
+  taxIvaCents?: number | null;
+  taxIepsCents?: number | null;
+  taxBaseCents?: number | null;
   couponId: string | null;
   couponCodeSnapshot: string | null;
   displayCurrency: "MXN" | "USD";
@@ -366,6 +411,9 @@ export type DemoDatabase = {
   users: AdminUser[];
   categories: Category[];
   products: Product[];
+  productImages: ProductImage[];
+  productHighlights: ProductHighlightRow[];
+  productCosts: ProductCostEstimate[];
   taxProfiles: TaxProfile[];
   settings: StoreSettings;
   exchangeRates: ExchangeRate[];

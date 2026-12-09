@@ -9,9 +9,15 @@ type StoreNavProps = {
 };
 
 /** Navegación de la tienda, con la sección activa resaltada. */
-export function StoreNav({ links, label, className = "" }: StoreNavProps) {
-  const pathname = usePathname();
+export function StoreNav(props: StoreNavProps) {
+  return <StoreNavLinks {...props} pathname={usePathname()} />;
+}
 
+/**
+ * Mismos enlaces sin depender de la URL: sirve de respaldo mientras la ruta
+ * se resuelve en páginas dinámicas (p. ej. /pedido/…).
+ */
+export function StoreNavLinks({ links, label, className = "", pathname = "" }: StoreNavProps & { pathname?: string }) {
   return (
     <nav aria-label={label} className={`gap-1 ${className}`}>
       {links.map((link) => {

@@ -6,6 +6,8 @@ import { commitDemoChange, demoNow } from "./_demo/db";
 import { allowed, db, denied, failure, notFound, snapshot, success, zoneForProperty } from "./core";
 import { assigneeName } from "./orders";
 import type { AdminUser, Delivery, DeliveryAssignee, DeliverySlot, Order, ServiceResult, Zone } from "./types";
+import { afterWrite, isSupabaseMode, unwrap } from "./mode";
+import { assignDeliveryRemote, listAssignableUsersRemote, listDeliveriesRemote, listDeliverySlotsRemote } from "./remote/operations";
 
 export type DeliveryRow = {
   order: Order;
@@ -16,6 +18,7 @@ export type DeliveryRow = {
 
 /** Entregas de pedidos pagados y no cancelados, por fecha y horario. */
 export async function listDeliveries(): Promise<{ rows: DeliveryRow[]; now: string }> {
+  if (isSupabaseMode()) return unwrap(await listDeliveriesRemote());
   const database = db();
   const rows = database.deliveries
     .map((delivery) => ({ delivery, order: database.orders.find((order) => order.id === delivery.orderId)! }))
@@ -31,16 +34,19 @@ export async function listDeliveries(): Promise<{ rows: DeliveryRow[]; now: stri
 }
 
 export async function listDeliverySlots(): Promise<DeliverySlot[]> {
+  if (isSupabaseMode()) return unwrap(await listDeliverySlotsRemote());
   return snapshot(db().deliverySlots);
 }
 
 /** Administradores activos que pueden recibir una entrega. */
 export async function listAssignableUsers(): Promise<AdminUser[]> {
+  if (isSupabaseMode()) return unwrap(await listAssignableUsersRemote());
   return snapshot(db().users.filter((user) => user.isActive));
 }
 
 /** DEMO: el repartidor externo (nombre libre) no es una decisión de base de datos. */
 export async function assignDelivery(orderId: string, assignee: DeliveryAssignee | null): Promise<ServiceResult> {
+  if (isSupabaseMode()) return afterWrite(await assignDeliveryRemote(orderId, assignee));
   if (!allowed("orders.deliver")) return denied();
   const database = db();
   const delivery = database.deliveries.find((item) => item.orderId === orderId);
@@ -69,6 +75,8 @@ export async function rescheduleDelivery(input: {
   slotId: string;
   overrideReason?: string;
 }): Promise<ServiceResult> {
+  // V2 no define reprogramación de entregas: sin función en la base.
+  if (isSupabaseMode()) return { ok: false, code: "unavailable" };
   if (!allowed("orders.operate")) return denied();
   const database = db();
   const order = database.orders.find((item) => item.id === input.orderId);

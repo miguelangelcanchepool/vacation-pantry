@@ -1,19 +1,46 @@
 /**
  * Servicios de configuración: tienda, perfiles fiscales y tipo de cambio.
- * No se precargan tasas fiscales: las define el contador.
+ * Tasas fiscales: versiones con vigencia que valida el contador (migración 2000).
+ *
+ * Modo demo: base en memoria. Modo Supabase: Server Actions de
+ * `remote/settings.ts` (sesión verificada en el servidor y RLS).
  */
 import {
   checkExchangeRate,
   checkStoreSettings,
-  checkTaxProfile,
   currentRate,
+  type IepsQuotaMeasure,
   type TaxTreatment,
 } from "@/lib/business-rules";
 import { commitDemoChange, demoActor, demoNow, newDemoId } from "./_demo/db";
 import { allowed, db, denied, failure, notFound, snapshot, success, userName } from "./core";
+import { afterWrite, isSupabaseMode, unwrap } from "./mode";
+import { addExchangeRateRemote, getStoreSettingsRemote, listExchangeRatesRemote, updateStoreSettingsRemote } from "./remote/settings";
+import {
+  addTaxRateRemote,
+  createTaxProfileRemote,
+  deleteTaxRateRemote,
+  listProductTaxRemote,
+  listTaxProfilesRemote,
+  listTaxRatesRemote,
+  setDefaultTaxProfileRemote,
+  setTaxProfileActiveRemote,
+  setTaxProfileValidatedRemote,
+  updateProductTaxRemote,
+  updateTaxProfileRemote,
+} from "./remote/tax";
 import type { DeliverySlot, ExchangeRate, ServiceResult, StoreSettings, TaxProfile } from "./types";
 
-export async function getStoreSettings(): Promise<{ settings: StoreSettings; updatedByName: string | null; slots: DeliverySlot[]; taxProfiles: TaxProfile[] }> {
+export type StoreSettingsView = {
+  settings: StoreSettings;
+  updatedByName: string | null;
+  /** `null` = sin tabla de horarios en la base (Etapa A). */
+  slots: DeliverySlot[] | null;
+  taxProfiles: TaxProfile[];
+};
+
+export async function getStoreSettings(): Promise<StoreSettingsView> {
+  if (isSupabaseMode()) return unwrap(await getStoreSettingsRemote());
   const database = db();
   return snapshot({
     settings: database.settings,
@@ -30,12 +57,15 @@ export type StoreSettingsPatch = Pick<
   | "substitutionResponseHours"
   | "deliveryFeeCents"
   | "deliveryFeeTaxProfileId"
+  | "deliverySatProductCode"
+  | "deliverySatUnitCode"
   | "transferWhatsappNumber"
   | "bankTransferInstructions"
   | "orderNumberPrefix"
 >;
 
 export async function updateStoreSettings(patch: StoreSettingsPatch): Promise<ServiceResult> {
+  if (isSupabaseMode()) return afterWrite(await updateStoreSettingsRemote(patch));
   if (!allowed("settings.write")) return denied();
   const rule = checkStoreSettings(patch);
   if (!rule.ok) return failure(rule);
@@ -56,7 +86,15 @@ export async function updateStoreSettings(patch: StoreSettingsPatch): Promise<Se
   return success(undefined);
 }
 
-export async function listTaxProfiles(): Promise<Array<TaxProfile & { productCount: number }>> {
+// ---------------------------------------------------------------------------
+// Módulo fiscal (migración 2000). Solo modo Supabase: la demostración conserva
+// su perfil provisional y no programa tasas.
+// ---------------------------------------------------------------------------
+
+export type TaxProfileRow = TaxProfile & { productCount: number | null };
+
+export async function listTaxProfiles(): Promise<TaxProfileRow[]> {
+  if (isSupabaseMode()) return unwrap(await listTaxProfilesRemote());
   const database = db();
   return snapshot(
     database.taxProfiles.map((profile) => ({
@@ -66,33 +104,48 @@ export async function listTaxProfiles(): Promise<Array<TaxProfile & { productCou
   );
 }
 
-export type TaxProfileInput = {
-  code: string;
+/** Versión de tasa con vigencia (los valores los valida el contador). */
+export type TaxRateInput = {
+  /** AAAA-MM-DD, zona horaria de la tienda. */
+  validFrom: string;
+  ivaTreatment: TaxTreatment;
+  ivaRate: number;
+  iepsRate: number;
+  /** Centavos por medida; `null` = sin cuota. */
+  iepsQuotaCents: number | null;
+  iepsQuotaMeasure: IepsQuotaMeasure | null;
+  legalBasis: string | null;
+};
+
+export type TaxRateRow = Omit<TaxRateInput, "validFrom"> & {
+  id: string;
+  validFrom: string;
+  createdByName: string | null;
+  state: "current" | "scheduled" | "previous";
+};
+
+/** Datos generales de un perfil (el código no cambia). */
+export type TaxProfileUpdate = {
   nameEs: string;
-  ivaTreatment: TaxTreatment | null;
-  ivaRate: number | null;
-  iepsRate: number | null;
-  iepsFixedCentsPerUnit: number | null;
   satProductCode: string | null;
+  satTaxObject: string | null;
   notes: string | null;
 };
 
-/** Alta capturada por el usuario (los valores los aporta el contador). */
+export type TaxProfileInput = TaxProfileUpdate & { code: string; rate: TaxRateInput };
+
 export async function createTaxProfile(input: TaxProfileInput): Promise<ServiceResult> {
-  if (!allowed("tax.write")) return denied();
-  const code = input.code.trim().toUpperCase();
-  const rule = checkTaxProfile({ ...input, code });
-  if (!rule.ok) return failure(rule);
-  if (!input.nameEs.trim() || db().taxProfiles.some((item) => item.code === code)) return { ok: false, code: "invalidValue" };
-  commitDemoChange(`Perfil fiscal ${code}: creado`, (database) => {
-    const profile: TaxProfile = { id: newDemoId("tax"), ...input, code, nameEs: input.nameEs.trim(), isActive: true };
-    database.taxProfiles.push(profile);
-    return [{ action: "insert", tableName: "tax_profiles", recordId: profile.id, recordLabel: code, oldData: null, newData: { code, iva_treatment: input.ivaTreatment, iva_rate: input.ivaRate, ieps_rate: input.iepsRate } }];
-  });
-  return success(undefined);
+  if (!isSupabaseMode()) return { ok: false, code: "unavailable" };
+  return afterWrite(await createTaxProfileRemote(input));
+}
+
+export async function updateTaxProfile(profileId: string, input: TaxProfileUpdate): Promise<ServiceResult> {
+  if (!isSupabaseMode()) return { ok: false, code: "unavailable" };
+  return afterWrite(await updateTaxProfileRemote(profileId, input));
 }
 
 export async function setTaxProfileActive(profileId: string, isActive: boolean): Promise<ServiceResult> {
+  if (isSupabaseMode()) return afterWrite(await setTaxProfileActiveRemote(profileId, isActive));
   if (!allowed("tax.write")) return denied();
   const profile = db().taxProfiles.find((item) => item.id === profileId);
   if (!profile) return notFound();
@@ -103,10 +156,71 @@ export async function setTaxProfileActive(profileId: string, isActive: boolean):
   return success(undefined);
 }
 
+export async function setTaxProfileValidated(profileId: string, validated: boolean, notes: string | null): Promise<ServiceResult> {
+  if (!isSupabaseMode()) return { ok: false, code: "unavailable" };
+  return afterWrite(await setTaxProfileValidatedRemote(profileId, validated, notes));
+}
+
+export async function setDefaultTaxProfile(profileId: string): Promise<ServiceResult> {
+  if (!isSupabaseMode()) return { ok: false, code: "unavailable" };
+  return afterWrite(await setDefaultTaxProfileRemote(profileId));
+}
+
+export async function listTaxRates(profileId: string): Promise<TaxRateRow[]> {
+  if (!isSupabaseMode()) return [];
+  return unwrap(await listTaxRatesRemote(profileId));
+}
+
+export async function addTaxRate(profileId: string, input: TaxRateInput): Promise<ServiceResult> {
+  if (!isSupabaseMode()) return { ok: false, code: "unavailable" };
+  return afterWrite(await addTaxRateRemote(profileId, input));
+}
+
+export async function deleteTaxRate(rateId: string): Promise<ServiceResult> {
+  if (!isSupabaseMode()) return { ok: false, code: "unavailable" };
+  return afterWrite(await deleteTaxRateRemote(rateId));
+}
+
+/** Clasificación fiscal de un producto. */
+export type ProductTaxRow = {
+  id: string;
+  sku: string | null;
+  nameEs: string;
+  isActive: boolean;
+  taxProfileId: string;
+  taxProfileCode: string;
+  reviewStatus: "pending" | "validated";
+  reviewNotes: string | null;
+  reviewedAt: string | null;
+  reviewedByName: string | null;
+  satProductCode: string | null;
+  satUnitCode: string | null;
+  /** Litros por unidad (IEPS por cuota por litro). */
+  iepsMeasurePerUnit: number | null;
+  /** Mismas condiciones con las que la base permite venderlo hoy. */
+  sellable: boolean;
+};
+
+export type ProductTaxUpdate = Pick<
+  ProductTaxRow,
+  "taxProfileId" | "reviewStatus" | "reviewNotes" | "satProductCode" | "satUnitCode" | "iepsMeasurePerUnit"
+>;
+
+export async function listProductTax(): Promise<ProductTaxRow[] | null> {
+  if (!isSupabaseMode()) return null;
+  return unwrap(await listProductTaxRemote());
+}
+
+export async function updateProductTax(productId: string, input: ProductTaxUpdate): Promise<ServiceResult> {
+  if (!isSupabaseMode()) return { ok: false, code: "unavailable" };
+  return afterWrite(await updateProductTaxRemote(productId, input));
+}
+
 export type ExchangeRateRow = ExchangeRate & { setByName: string | null; isCurrent: boolean; isScheduled: boolean };
 
 /** Historial completo; las filas no se editan ni se borran (V2 4.2). */
 export async function listExchangeRates(): Promise<{ rows: ExchangeRateRow[]; current: ExchangeRateRow | null }> {
+  if (isSupabaseMode()) return unwrap(await listExchangeRatesRemote());
   const database = db();
   const now = demoNow();
   const active = currentRate(database.exchangeRates, now);
@@ -118,6 +232,7 @@ export async function listExchangeRates(): Promise<{ rows: ExchangeRateRow[]; cu
 
 /** Registra un tipo de cambio nuevo (fila nueva, nunca edición). */
 export async function addExchangeRate(mxnPerUnit: number, effectiveFrom: string | null): Promise<ServiceResult> {
+  if (isSupabaseMode()) return afterWrite(await addExchangeRateRemote(mxnPerUnit, effectiveFrom));
   if (!allowed("settings.write")) return denied();
   const rule = checkExchangeRate(mxnPerUnit);
   if (!rule.ok) return failure(rule);

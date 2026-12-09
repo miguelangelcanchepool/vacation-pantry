@@ -111,7 +111,13 @@
     "bestSellerBadge": "Más vendido",
     "pantryBarTitle": "Tu despensa",
     "pantryBarItems": "{count, plural, one {# artículo} other {# artículos}}",
-    "pantryBarCta": "Ver despensa"
+    "pantryBarCta": "Ver despensa",
+    "currencyLabel": "Moneda de los precios",
+    "previousPrice": "Precio anterior:",
+    "approxUsd": "Aproximado en USD · se cobra en MXN",
+    "vatIncluded": "IVA incluido",
+    "unavailable": "No disponible",
+    "maxReached": "{count} en tu despensa (máximo por pedido)"
   },
   "Catalog": {
     "searchLabel": "Buscar productos",
@@ -146,7 +152,9 @@
     "aisleTitle": "Compra por categoría",
     "seeAll": "Ver los {count}",
     "previous": "Anteriores",
-    "next": "Siguientes"
+    "next": "Siguientes",
+    "subcategoriesLabel": "Subcategorías",
+    "allIn": "Todo en {name}"
   },
   "Shop": {
     "metaTitle": "Tienda",
@@ -159,7 +167,8 @@
     "breadcrumb": "Ruta de navegación",
     "deliveryNoteTitle": "Entrega en tu alojamiento",
     "deliveryNote": "Agrega este producto a tu despensa. Al finalizar la compra nos indicas tus fechas, tu alojamiento y el horario de entrega que prefieras.",
-    "related": "También te puede interesar"
+    "related": "También te puede interesar",
+    "maxPerOrder": "Máximo {count} por pedido."
   },
   "Cart": {
     "eyebrow": "Carrito",
@@ -179,7 +188,14 @@
     "deliveryPending": "Por definir",
     "demoTotal": "Total de demostración",
     "demoNote": "Precios ficticios. La tarifa de entrega aún no está definida y no se incluye.",
-    "checkout": "Continuar al checkout"
+    "checkout": "Continuar al checkout",
+    "missingAll": "Los productos de tu despensa ya no están disponibles en la tienda.",
+    "missingSome": "{count, plural, one {Un producto ya no está} other {# productos ya no están}} en la tienda.",
+    "clearMissing": "Quitarlos",
+    "unavailableLine": "No disponible por ahora: quítalo para continuar.",
+    "estimatedTotal": "Total estimado",
+    "totalNote": "Precios en MXN con IVA incluido. El total final se confirma al crear el pedido.",
+    "fixBeforeCheckout": "Quita los productos no disponibles para continuar."
   },
   "Checkout": {
     "eyebrow": "Demostración",
@@ -228,7 +244,84 @@
     "doneText": "Esto fue una demostración: no se procesó ningún pago, no se creó ningún pedido y tus datos no se enviaron ni se guardaron.",
     "donePantry": "Tu despensa",
     "backToShop": "Volver a la tienda",
-    "backHome": "Volver al inicio"
+    "backHome": "Volver al inicio",
+    "realEyebrow": "Pedido",
+    "realIntro": "Completa tus datos, elige cuándo recibir tu despensa y cómo pagar. Precios en pesos mexicanos con IVA incluido.",
+    "reviewTitle": "Revisa tu despensa",
+    "reviewText": "Algunos productos ya no están disponibles. Ajusta tu despensa antes de continuar.",
+    "reviewCta": "Revisar despensa",
+    "ordersUnavailable": "Los pedidos en línea todavía no están disponibles. Puedes revisar tu despensa; te avisaremos cuando abramos.",
+    "scheduleRule": "La entrega debe programarse con al menos {hours} horas de anticipación, desde un día antes de tu llegada hasta el día de salida.",
+    "pickDatesFirst": "Primero indica tus fechas de estancia y la fecha de entrega.",
+    "noSlots": "No hay horarios disponibles para esa fecha. Prueba con otro día.",
+    "dateBlocked": "Ese día no realizamos entregas. Elige otra fecha.",
+    "noPaymentMethods": "Por ahora no hay métodos de pago disponibles.",
+    "methods": {
+      "mercadopago": {
+        "title": "Tarjeta o saldo Mercado Pago",
+        "text": "Te llevaremos al sitio seguro de Mercado Pago."
+      },
+      "bank_transfer": {
+        "title": "Transferencia bancaria",
+        "text": "Recibirás los datos bancarios y compartirás tu comprobante."
+      }
+    },
+    "proofChannel": "¿Cómo nos enviarás el comprobante?",
+    "proofChannels": {
+      "whatsapp": "WhatsApp",
+      "email": "Correo electrónico"
+    },
+    "coupon": "Cupón (opcional)",
+    "couponPlaceholder": "CÓDIGO",
+    "couponNote": "Se valida al confirmar el pedido. Solo un cupón por pedido.",
+    "privacyConsent": "Acepto que mis datos se utilicen únicamente para preparar, entregar y darle seguimiento a este pedido.",
+    "estimatedTotal": "Total estimado",
+    "totalsNote": "Precios con IVA incluido. El total definitivo (con cupón, si aplica) se confirma al crear el pedido.",
+    "submitReal": "Confirmar pedido",
+    "submitPay": "Confirmar y pagar",
+    "submitting": "Enviando…",
+    "submitRealNote": "Se cobra en pesos mexicanos (MXN).",
+    "fields": {
+      "name": "nombre",
+      "email": "correo electrónico",
+      "phone": "teléfono",
+      "property": "alojamiento",
+      "address": "dirección",
+      "arrival": "fecha de llegada",
+      "departure": "fecha de salida",
+      "arrivalTime": "hora de llegada",
+      "guests": "huéspedes",
+      "notes": "instrucciones",
+      "deliveryDate": "fecha de entrega",
+      "slot": "horario",
+      "coupon": "cupón",
+      "payment": "método de pago",
+      "proofChannel": "canal del comprobante",
+      "privacy": "aceptación de datos",
+      "items": "productos",
+      "form": "formulario"
+    },
+    "errors": {
+      "invalidField": "Revisa el campo: {field}.",
+      "demo": "Esta es una demostración: no se crean pedidos.",
+      "orders_unavailable": "Los pedidos en línea todavía no están disponibles.",
+      "payment_method_unavailable": "Ese método de pago no está disponible en este momento.",
+      "lead_time_not_met": "Ese horario ya no cumple la anticipación mínima. Elige otro.",
+      "delivery_slot_unavailable": "Ese horario ya no está disponible. Elige otro.",
+      "delivery_slot_full": "Ese horario se llenó. Elige otro.",
+      "delivery_date_blocked": "Ese día no realizamos entregas.",
+      "delivery_date_outside_stay": "La entrega debe ser entre un día antes de tu llegada y tu salida.",
+      "stay_invalid": "La fecha de salida no puede ser anterior a la llegada.",
+      "product_unavailable": "Un producto de tu despensa ya no está disponible. Revisa tu despensa.",
+      "quantity_above_limit": "Un producto supera la cantidad máxima por pedido.",
+      "quantity_invalid": "Revisa las cantidades de tu despensa.",
+      "coupon_invalid": "El cupón no es válido para este pedido.",
+      "store_not_configured": "La tienda todavía no está lista para recibir pedidos.",
+      "tax_profile_not_ready": "Un producto aún no puede venderse en línea. Revisa tu despensa.",
+      "idempotency_conflict": "Este pedido ya se envió. Recarga la página.",
+      "network": "No pudimos comunicarnos con el servidor. Intenta de nuevo.",
+      "unknown": "No pudimos crear el pedido. Intenta de nuevo en unos minutos."
+    }
   },
   "LocaleSwitcher": {
     "label": "Idioma",
@@ -238,5 +331,74 @@
   "NotFound": {
     "title": "Página no encontrada",
     "back": "Volver al inicio"
+  },
+  "Tracking": {
+    "title": "Tu pedido",
+    "eyebrow": "Pedido",
+    "placedAt": "Pedido de {name} · {date}",
+    "progress": "Avance del pedido",
+    "saveLink": "Guarda este enlace: es la única forma de consultar tu pedido y autorizar cambios.",
+    "copyLink": "Copiar enlace",
+    "copied": "Enlace copiado",
+    "status": {
+      "pending_payment": "Pendiente de pago",
+      "payment_confirmed": "Pago confirmado",
+      "preparing": "En preparación",
+      "awaiting_substitution_approval": "Esperando tu autorización",
+      "ready_for_delivery": "Listo para entrega",
+      "out_for_delivery": "En camino",
+      "delivered": "Entregado",
+      "cancelled": "Cancelado"
+    },
+    "step": {
+      "pending_payment": "Pago",
+      "payment_confirmed": "Confirmado",
+      "preparing": "Preparación",
+      "ready_for_delivery": "Listo",
+      "out_for_delivery": "En camino",
+      "delivered": "Entregado"
+    },
+    "paymentTitle": "Pago",
+    "payBefore": "Realiza tu pago antes del {date}; después el pedido se cancela automáticamente.",
+    "transferIntro": "Transfiere {total} y usa el número de pedido {reference} como referencia.",
+    "transferPending": "Los datos bancarios se compartirán contigo en breve.",
+    "sendProofWhatsapp": "Enviar comprobante por WhatsApp",
+    "sendProofEmail": "Envía tu comprobante por correo indicando el pedido {order}.",
+    "whatsappMessage": "Hola, envío el comprobante de pago del pedido {order}.",
+    "payNow": "Pagar con Mercado Pago",
+    "redirecting": "Redirigiendo…",
+    "payFailed": "No pudimos iniciar el pago. Intenta de nuevo en unos minutos.",
+    "paymentRejected": "Tu pago anterior fue rechazado. Puedes intentarlo de nuevo.",
+    "paymentInProcess": "Tu pago está en revisión. Te avisaremos cuando se confirme.",
+    "paymentConfirmNote": "El pago se confirma cuando Mercado Pago nos lo notifica; puede tardar unos minutos.",
+    "substitutionsTitle": "Necesitamos tu autorización",
+    "substitutionsIntro": "No encontramos algunos productos. Nunca hacemos cambios sin tu aprobación.",
+    "missingItem": "No disponible:",
+    "proposed": "Te proponemos:",
+    "proposedRemoval": "Te proponemos retirar este producto del pedido.",
+    "refundDifference": "Te reembolsaremos {amount}.",
+    "samePrice": "Sin cambio en el importe.",
+    "respondBefore": "Responde antes del {date}; si no respondes, el producto se retira y se reembolsa.",
+    "approve": "Aceptar",
+    "reject": "Rechazar",
+    "substitutionExpired": "El plazo para responder ya venció.",
+    "substitutionFailed": "No pudimos registrar tu respuesta. Intenta de nuevo.",
+    "itemsTitle": "Productos",
+    "itemStatus": {
+      "purchased": "Comprado",
+      "unavailable": "No disponible",
+      "substituted": "Sustituido",
+      "removed": "Retirado"
+    },
+    "replaces": "sustituye a {name}",
+    "totalsTitle": "Resumen",
+    "subtotal": "Subtotal",
+    "discount": "Descuento {code}",
+    "delivery": "Entrega",
+    "total": "Total",
+    "vatIncluded": "IVA incluido: {amount}",
+    "iepsIncluded": "IEPS incluido: {amount}",
+    "refunded": "Reembolsado",
+    "deliveryTitle": "Entrega"
   }
 }

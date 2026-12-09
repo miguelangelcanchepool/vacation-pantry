@@ -1,7 +1,9 @@
+import { Suspense } from "react";
 import { getTranslations } from "next-intl/server";
 import { Logo } from "@/components/brand/logo";
 import { LocaleSwitcher } from "@/components/locale-switcher";
 import { Link } from "@/i18n/navigation";
+import { isStoreDemo } from "@/lib/store/data-source";
 import { sectionIds } from "./nav-links";
 
 export async function SiteFooter() {
@@ -64,7 +66,9 @@ export async function SiteFooter() {
               {t("languageTitle")}
             </h2>
             <div className="mt-4">
-              <LocaleSwitcher tone="light" />
+              <Suspense fallback={<span aria-hidden="true" className="inline-block h-8 w-[5.25rem]" />}>
+                <LocaleSwitcher tone="light" />
+              </Suspense>
             </div>
           </div>
         </div>
@@ -72,7 +76,8 @@ export async function SiteFooter() {
         <div className="mt-14 flex flex-col gap-3 border-t border-white/10 pt-6 text-xs text-shell-50/55 sm:flex-row sm:items-center sm:justify-between">
           <p>© {t("rights")}</p>
           <p>
-            {t("notice")} · {t("photos")}
+            {/* El aviso de demostración solo aplica al catálogo ficticio. */}
+            {isStoreDemo() ? `${t("notice")} · ${t("photos")}` : t("photos")}
           </p>
         </div>
 

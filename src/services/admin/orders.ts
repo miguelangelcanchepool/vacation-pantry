@@ -26,6 +26,8 @@ import type {
   SubstitutionRequest,
   Zone,
 } from "./types";
+import { afterWrite, isSupabaseMode, unwrap } from "./mode";
+import { getOrderDetailRemote, listOrdersRemote, setItemStatusRemote, transitionOrderRemote, updateInternalNotesRemote } from "./remote/orders";
 
 export type OrderSummary = Order & {
   zone: Zone | null;
@@ -51,6 +53,7 @@ export function assigneeName(database: DemoDatabase, delivery: Delivery | null):
 }
 
 export async function listOrders(): Promise<OrderSummary[]> {
+  if (isSupabaseMode()) return unwrap(await listOrdersRemote());
   const database = db();
   return snapshot(
     [...database.orders].sort((a, b) => b.placedAt.localeCompare(a.placedAt)).map((order) => summarize(database, order)),
@@ -75,6 +78,7 @@ export type OrderDetail = {
 };
 
 export async function getOrderDetail(orderNumber: string): Promise<OrderDetail | null> {
+  if (isSupabaseMode()) return unwrap(await getOrderDetailRemote(orderNumber));
   const database = db();
   const order = database.orders.find((item) => item.orderNumber === orderNumber);
   if (!order) return null;
@@ -113,6 +117,7 @@ export async function getOrderDetail(orderNumber: string): Promise<OrderDetail |
  * sustituciones abiertas canceladas.
  */
 export async function transitionOrder(orderId: string, to: OrderStatus, reason = ""): Promise<ServiceResult> {
+  if (isSupabaseMode()) return afterWrite(await transitionOrderRemote(orderId, to, reason));
   const database = db();
   const actor = demoActor();
   const order = database.orders.find((item) => item.id === orderId);
@@ -170,6 +175,7 @@ export async function transitionOrder(orderId: string, to: OrderStatus, reason =
 
 /** Marca una línea como comprada / no disponible / pendiente durante la preparación. */
 export async function setItemStatus(orderId: string, itemId: string, status: Extract<OrderItemStatus, "pending" | "purchased" | "unavailable">): Promise<ServiceResult> {
+  if (isSupabaseMode()) return afterWrite(await setItemStatusRemote(itemId, status));
   if (!allowed("orders.operate")) return denied();
   const database = db();
   const order = database.orders.find((item) => item.id === orderId);
@@ -189,6 +195,7 @@ export async function setItemStatus(orderId: string, itemId: string, status: Ext
 }
 
 export async function updateInternalNotes(orderId: string, notes: string): Promise<ServiceResult> {
+  if (isSupabaseMode()) return afterWrite(await updateInternalNotesRemote(orderId, notes));
   if (!allowed("orders.operate")) return denied();
   const order = db().orders.find((item) => item.id === orderId);
   if (!order) return notFound();
@@ -205,6 +212,8 @@ export async function updateInternalNotes(orderId: string, notes: string): Promi
  * el SISTEMA, no el administrador: aquí solo se dispara para la demostración.
  */
 export async function runUnpaidExpiryJob(): Promise<ServiceResult<{ expired: string[] }>> {
+  // Modo Supabase: la tarea corre en el servidor (/api/cron/expire), pendiente de D-06.
+  if (isSupabaseMode()) return { ok: false, code: "unavailable" };
   const database = db();
   const now = demoNow();
   const due = database.orders.filter((order) =>

@@ -2,19 +2,21 @@
 
 import type { ReactNode } from "react";
 import { useTranslations } from "next-intl";
-import { useDemoSession } from "@/components/admin/demo/demo-session";
+import { useAdminCan, useAdminRole } from "@/components/admin/runtime";
 import { Card, EmptyState } from "@/components/admin/ui/layout";
-import { can, type Permission } from "@/lib/admin/permissions";
+import type { Permission } from "@/lib/admin/permissions";
 
 /**
- * Muestra el contenido solo si el rol de demostración tiene el permiso.
- * Es un control de INTERFAZ: la autorización real la harán el servidor y RLS.
+ * Muestra el contenido solo si el rol (simulado en demo, real en Supabase)
+ * tiene el permiso. Es un control de INTERFAZ: la autorización real la hacen
+ * el servidor y la base de datos (RLS).
  */
 export function PermissionGate({ permission, children }: { permission: Permission; children: ReactNode }) {
   const t = useTranslations("Admin");
-  const { role } = useDemoSession();
+  const can = useAdminCan();
+  const role = useAdminRole();
 
-  if (can(role, permission)) return <>{children}</>;
+  if (can(permission)) return <>{children}</>;
 
   return (
     <Card>

@@ -38,6 +38,29 @@ export function checkTaxProfile(input: {
   return ok;
 }
 
+/**
+ * Versión de tasa (migración 2000): coherencia entre tratamiento y tasa de IVA,
+ * tasas en [0, 1) y cuota con su medida. No decide qué tasa corresponde.
+ */
+export function checkTaxRate(input: {
+  validFrom: string;
+  ivaTreatment: TaxTreatment;
+  ivaRate: number;
+  iepsRate: number;
+  iepsQuotaCents: number | null;
+  iepsQuotaMeasure: "unit" | "liter" | null;
+}): RuleResult {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(input.validFrom)) return fail("invalidValue");
+  for (const rate of [input.ivaRate, input.iepsRate]) {
+    if (!Number.isFinite(rate) || rate < 0 || rate >= 1) return fail("invalidValue");
+  }
+  if (input.ivaTreatment === "taxed" ? input.ivaRate <= 0 : input.ivaRate !== 0) return fail("invalidValue");
+  const quota = input.iepsQuotaCents ?? 0;
+  if (!Number.isFinite(quota) || quota < 0 || quota > 100_000_00) return fail("invalidValue");
+  if (quota > 0 && !input.iepsQuotaMeasure) return fail("invalidValue");
+  return ok;
+}
+
 export function checkExchangeRate(mxnPerUnit: number): RuleResult {
   return Number.isFinite(mxnPerUnit) && mxnPerUnit > 0 ? ok : fail("invalidValue");
 }

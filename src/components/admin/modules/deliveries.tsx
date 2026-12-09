@@ -1,18 +1,18 @@
 "use client";
 
 import { useState } from "react";
+import { useAdminCan, useAdminRole } from "@/components/admin/runtime";
 import { useLocale, useTranslations } from "next-intl";
-import { useDemoSession } from "@/components/admin/demo/demo-session";
 import { Button } from "@/components/admin/ui/button";
 import { Drawer } from "@/components/admin/ui/drawer";
 import { FilterSelect, SelectField, TextareaField, TextField } from "@/components/admin/ui/form";
 import { Card, EmptyState, Notice } from "@/components/admin/ui/layout";
 import { Link } from "@/i18n/navigation";
 import { formatDateTime, formatDay, formatTimeRange } from "@/lib/admin/format";
-import { can } from "@/lib/admin/permissions";
 import { addDays, cancunDate, deliveryDateRange, manualTransitions } from "@/lib/business-rules";
 import {
   deliveriesService,
+  isSupabaseMode,
   ordersService,
   useServiceAction,
   useServiceQuery,
@@ -26,7 +26,8 @@ export function DeliveriesView() {
   const t = useTranslations("Admin");
   const locale = useLocale();
   const text = useLocalized();
-  const { role } = useDemoSession();
+  const role = useAdminRole();
+  const adminCan = useAdminCan();
   const { data } = useServiceQuery(() => deliveriesService.listDeliveries());
   const action = useServiceAction();
   const [range, setRange] = useState("upcoming");
@@ -104,12 +105,13 @@ export function DeliveriesView() {
                           </p>
                         </div>
                         <div className="flex flex-wrap gap-2 lg:justify-end">
-                          {editable && can(role, "orders.deliver") && (
+                          {editable && adminCan("orders.deliver") && (
                             <Button size="sm" variant="secondary" onClick={() => { action.clearError(); setPanel({ kind: "assign", row }); }}>
                               {t("deliveries.assign")}
                             </Button>
                           )}
-                          {editable && can(role, "orders.operate") && (
+                          {/* V2 no define reprogramación: solo en la demostración. */}
+                          {editable && !isSupabaseMode() && adminCan("orders.operate") && (
                             <Button size="sm" variant="secondary" icon="calendar" onClick={() => { action.clearError(); setPanel({ kind: "reschedule", row }); }}>
                               {t("deliveries.reschedule")}
                             </Button>
@@ -158,11 +160,12 @@ function AssignDrawer({ row, onClose }: { row: DeliveryRow; onClose: () => void 
     <Drawer open onClose={onClose} title={t("deliveries.assignTitle", { order: row.order.orderNumber })} closeLabel={t("common.close")}
       footer={<div className="flex gap-2"><Button onClick={submit} disabled={action.pending}>{t("common.save")}</Button><Button variant="secondary" onClick={onClose}>{t("common.cancel")}</Button></div>}>
       <div className="space-y-5">
-        <Notice tone="warning">{t("deliveries.assigneeDemo")}</Notice>
+        {!isSupabaseMode() && <Notice tone="warning">{t("deliveries.assigneeDemo")}</Notice>}
         <SelectField label={t("deliveries.assigneeType")} value={kind} onChange={(event) => setKind(event.target.value as typeof kind)}>
           <option value="none">{t("deliveries.unassigned")}</option>
           <option value="admin">{t("deliveries.typeAdmin")}</option>
-          <option value="external">{t("deliveries.typeExternal")}</option>
+          {/* V2: el responsable es un administrador (sin repartidores externos). */}
+          {!isSupabaseMode() && <option value="external">{t("deliveries.typeExternal")}</option>}
         </SelectField>
         {kind === "admin" && (
           <SelectField label={t("deliveries.adminUser")} value={userId} onChange={(event) => setUserId(event.target.value)}>
@@ -184,7 +187,7 @@ function RescheduleDrawer({ row, now, onClose }: { row: DeliveryRow; now: string
   const t = useTranslations("Admin");
   const locale = useLocale();
   const text = useLocalized();
-  const { role } = useDemoSession();
+  const adminCan = useAdminCan();
   const { data: slots } = useServiceQuery(() => deliveriesService.listDeliverySlots());
   const action = useServiceAction();
   const [date, setDate] = useState(row.order.deliveryDate);
@@ -214,7 +217,7 @@ function RescheduleDrawer({ row, now, onClose }: { row: DeliveryRow; now: string
             <option key={slot.id} value={slot.id}>{text(slot.label)} · {slot.startTime}–{slot.endTime}</option>
           ))}
         </SelectField>
-        {can(role, "orders.override_lead_time") && (
+        {adminCan("orders.override_lead_time") && (
           <TextareaField label={t("deliveries.override")} hint={t("deliveries.overrideHint")} requirementLabel={t("common.optional")} value={override} onChange={(event) => setOverride(event.target.value)} rows={2} />
         )}
         <RuleError error={action.error} />

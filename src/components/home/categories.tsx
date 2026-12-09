@@ -1,8 +1,8 @@
-import Image from "next/image";
 import { getLocale, getTranslations } from "next-intl/server";
 import { Link } from "@/i18n/navigation";
 import type { Locale } from "@/i18n/routing";
-import { listCategories } from "@/lib/catalog/repository";
+import { ProductPhoto } from "@/components/store/product-photo";
+import { listTopCategories } from "@/lib/catalog/repository";
 import { sectionIds } from "./nav-links";
 import { SectionHeading } from "./section-heading";
 
@@ -10,7 +10,8 @@ import { SectionHeading } from "./section-heading";
 export async function Categories() {
   const t = await getTranslations("Categories");
   const locale = (await getLocale()) as Locale;
-  const categories = await listCategories();
+  const categories = await listTopCategories();
+  if (categories.length === 0) return null;
 
   return (
     <section
@@ -25,16 +26,18 @@ export async function Categories() {
           {categories.map((category) => (
             <li key={category.id}>
               <Link
-                href={`/tienda?category=${category.id}`}
+                href={`/tienda?category=${category.slug}`}
                 className="group relative isolate flex aspect-[4/5] flex-col justify-end overflow-hidden rounded-2xl bg-ocean-900 p-4 sm:aspect-[4/3] sm:rounded-3xl sm:p-6"
               >
-                <Image
-                  src={category.image}
-                  alt=""
-                  fill
-                  sizes="(min-width: 640px) 400px, 50vw"
-                  className="-z-10 object-cover transition-transform duration-700 group-hover:scale-105"
-                />
+                <span className="absolute inset-0 -z-10">
+                  <ProductPhoto
+                    src={category.image}
+                    alt=""
+                    fallbackLabel={category.name[locale]}
+                    sizes="(min-width: 640px) 400px, 50vw"
+                    className="object-cover transition-transform duration-700 group-hover:scale-105"
+                  />
+                </span>
                 <span
                   aria-hidden="true"
                   className="absolute inset-0 -z-10 bg-gradient-to-t from-ocean-950/85 via-ocean-950/25 to-transparent"

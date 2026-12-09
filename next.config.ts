@@ -3,18 +3,36 @@ import createNextIntlPlugin from "next-intl/plugin";
 
 const withNextIntl = createNextIntlPlugin("./src/i18n/request.ts");
 
+/**
+ * Host de Supabase Storage para las fotos del catálogo (V2 12.4, cambio de
+ * configuración aprobado). Se toma de la URL pública del proyecto.
+ */
+function supabaseStoragePattern() {
+  const raw = process.env.NEXT_PUBLIC_SUPABASE_URL?.trim();
+  if (!raw) return [];
+  const url = new URL(raw);
+  return [
+    {
+      protocol: url.protocol.replace(":", "") as "https" | "http",
+      hostname: url.hostname,
+      pathname: "/storage/v1/object/public/catalog/**",
+    },
+  ];
+}
+
 const nextConfig: NextConfig = {
   cacheComponents: true,
   partialPrefetching: true,
   poweredByHeader: false,
   images: {
-    // Fotografías provisionales de Unsplash (ver src/content/images.ts).
     remotePatterns: [
+      // Fotografías provisionales de Unsplash (ver src/content/images.ts).
       {
         protocol: "https",
         hostname: "images.unsplash.com",
         pathname: "/photo-**",
       },
+      ...supabaseStoragePattern(),
     ],
   },
   turbopack: {
@@ -25,8 +43,8 @@ const nextConfig: NextConfig = {
       },
     },
   },
-  // Encabezados de seguridad básicos. La política CSP completa se definirá
-  // cuando se integren Supabase y la pasarela de pagos.
+  // Encabezados de seguridad. La política CSP completa (con nonce para los
+  // scripts de Next) queda pendiente: se definirá al activar Mercado Pago.
   async headers() {
     return [
       {
@@ -39,7 +57,14 @@ const nextConfig: NextConfig = {
             key: "Permissions-Policy",
             value: "camera=(), microphone=(), geolocation=()",
           },
+          // Solo tiene efecto en HTTPS (el navegador lo ignora en localhost).
+          { key: "Strict-Transport-Security", value: "max-age=63072000; includeSubDomains" },
         ],
+      },
+      {
+        // Portal y enlace privado del pedido: nunca en buscadores.
+        source: "/:locale(es|en)/:section(admin|pedido)/:path*",
+        headers: [{ key: "X-Robots-Tag", value: "noindex, nofollow" }],
       },
     ];
   },

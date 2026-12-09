@@ -2,6 +2,7 @@ import Image from "next/image";
 import { getTranslations } from "next-intl/server";
 import { homeImages } from "@/content/images";
 import { Link } from "@/i18n/navigation";
+import { isStoreDemo } from "@/lib/store/data-source";
 import { sectionIds } from "./nav-links";
 
 export async function Hero() {
@@ -55,7 +56,7 @@ export async function Hero() {
               {t("secondary")}
             </a>
           </div>
-          <p className="mt-8 text-sm text-shell-50/65">{t("notice")}</p>
+          {isStoreDemo() && <p className="mt-8 text-sm text-shell-50/65">{t("notice")}</p>}
         </div>
       </div>
     </section>

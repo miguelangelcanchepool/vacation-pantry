@@ -19,13 +19,27 @@ export * as auditService from "./audit";
 export type * from "./types";
 export { useServiceQuery, useServiceAction, getDemoDbVersion, subscribeDemoDb } from "./hooks";
 export type { ActionError } from "./hooks";
-export type { DashboardAlert, DashboardData } from "./dashboard";
+export { configureServiceMode, isSupabaseMode } from "./mode";
+export type { DashboardAlert, DashboardData, LiveOverview } from "./dashboard";
 export type { OrderDetail, OrderSummary } from "./orders";
 export type { PaymentRow } from "./payments";
 export type { SubstitutionRow } from "./substitutions";
 export type { DeliveryRow } from "./deliveries";
-export type { CategoryRow, ProductRow } from "./catalog";
+export type { CatalogOptions, CategoryInput, CategoryRow, ImageUpload, ImportRowResult, ImportSummary, ProductInput, ProductRow } from "./catalog";
+export * as catalogImages from "./catalog-images";
 export type { CouponRow } from "./coupons";
 export type { CustomerRow, DirectoryRow } from "./people";
-export type { ExchangeRateRow, StoreSettingsPatch, TaxProfileInput } from "./settings";
+export type {
+  ExchangeRateRow,
+  ProductTaxRow,
+  ProductTaxUpdate,
+  StoreSettingsPatch,
+  StoreSettingsView,
+  TaxProfileInput,
+  TaxProfileRow,
+  TaxProfileUpdate,
+  TaxRateInput,
+  TaxRateRow,
+} from "./settings";
 export type { AuditRow } from "./audit";
+export * as deliverySettingsService from "./delivery-settings";

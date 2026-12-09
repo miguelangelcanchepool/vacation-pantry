@@ -9,7 +9,7 @@ import { Card, EmptyState } from "@/components/admin/ui/layout";
 import { Link } from "@/i18n/navigation";
 import { formatDateTime, formatDay, formatTimeRange } from "@/lib/admin/format";
 import { ORDER_STATUSES, PAYMENT_STATUSES } from "@/lib/admin/statuses";
-import { ordersService, useServiceAction, useServiceQuery, type OrderSummary } from "@/services/admin";
+import { isSupabaseMode, ordersService, useServiceAction, useServiceQuery, type OrderSummary } from "@/services/admin";
 import {
   FilterBar,
   Loading,
@@ -32,6 +32,8 @@ export function OrdersListView() {
   const [status, setStatus] = useState("all");
   const [payment, setPayment] = useState("all");
   const [zone, setZone] = useState("all");
+  // V2 no registra zona en el pedido ni un proceso manual de vencimiento: solo en la demostración.
+  const live = isSupabaseMode();
   const [jobResult, setJobResult] = useState<string[] | null>(null);
 
   const q = query.trim().toLowerCase();
@@ -74,7 +76,7 @@ export function OrdersListView() {
       cell: (order) => (
         <div>
           <p>{order.propertyName}</p>
-          <p className="text-xs text-ocean-900/55"><ZoneLabel zone={order.zone} /></p>
+          {!live && <p className="text-xs text-ocean-900/55"><ZoneLabel zone={order.zone} /></p>}
         </div>
       ),
     },
@@ -114,9 +116,11 @@ export function OrdersListView() {
     <ModuleFrame
       module="orders"
       actions={
-        <Button variant="secondary" icon="play" onClick={runJob} disabled={action.pending}>
-          {t("orders.runExpiry")}
-        </Button>
+        live ? undefined : (
+          <Button variant="secondary" icon="play" onClick={runJob} disabled={action.pending}>
+            {t("orders.runExpiry")}
+          </Button>
+        )
       }
     >
       {jobResult && (
@@ -149,11 +153,11 @@ export function OrdersListView() {
               <option key={value} value={value}>{t(`status.payment.${value}`)}</option>
             ))}
           </FilterSelect>
-          <FilterSelect label={t("ui.zoneFilter")} value={zone} onChange={(event) => setZone(event.target.value)} className="sm:w-44">
+          {!live && <FilterSelect label={t("ui.zoneFilter")} value={zone} onChange={(event) => setZone(event.target.value)} className="sm:w-44">
             <option value="all">{`${t("ui.zoneFilter")}: ${t("common.all")}`}</option>
             <option value="cancun">{t("ui.zones.cancun")}</option>
             <option value="isla_mujeres">{t("ui.zones.isla_mujeres")}</option>
-          </FilterSelect>
+          </FilterSelect>}
         </FilterBar>
         {!data ? (
           <Loading />

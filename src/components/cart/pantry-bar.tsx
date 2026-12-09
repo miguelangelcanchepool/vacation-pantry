@@ -1,23 +1,24 @@
 "use client";
 
-import { useLocale, useTranslations } from "next-intl";
+import { useTranslations } from "next-intl";
+import { usePrice, useStoreContext } from "@/components/store/store-context";
 import { Link, usePathname } from "@/i18n/navigation";
-import { formatMoney } from "@/lib/money";
-import { itemCount, resolveLines, subtotalCents, useCart } from "./use-cart";
+import { itemCount, subtotalCents, useResolvedCart } from "./use-cart";
 
 /**
- * Resumen flotante de la despensa mientras se compra: artículos y total de
- * demostración, con acceso directo al carrito. No aparece en el carrito ni
- * en el checkout, donde ya está el resumen completo.
+ * Resumen flotante de la despensa mientras se compra: artículos y subtotal,
+ * con acceso directo al carrito. No aparece en el carrito ni en el checkout,
+ * donde ya está el resumen completo.
  */
 export function PantryBar() {
   const t = useTranslations("Store");
-  const locale = useLocale();
   const pathname = usePathname();
-  const cart = useCart();
+  const cart = useResolvedCart();
+  const price = usePrice();
+  const { demo } = useStoreContext();
 
-  const hidden = pathname.startsWith("/carrito") || pathname.startsWith("/checkout");
-  const lines = cart ? resolveLines(cart.lines) : [];
+  const hidden = pathname.startsWith("/carrito") || pathname.startsWith("/checkout") || pathname.startsWith("/pedido");
+  const lines = cart?.lines ?? [];
   if (hidden || lines.length === 0) return null;
 
   const count = itemCount(lines);
@@ -49,8 +50,8 @@ export function PantryBar() {
           <span className="min-w-0 flex-1 leading-tight">
             <span className="block text-sm font-semibold">{t("pantryBarTitle")}</span>
             <span className="block truncate text-xs text-shell-50/70">
-              {t("pantryBarItems", { count })} · {formatMoney(subtotalCents(lines), locale)}{" "}
-              <span className="uppercase">{t("demoPrice")}</span>
+              {t("pantryBarItems", { count })} · {price(subtotalCents(lines)).text}
+              {demo && <span className="uppercase"> {t("demoPrice")}</span>}
             </span>
           </span>
           <span className="shrink-0 rounded-full bg-lagoon-500 px-4 py-2.5 text-xs font-semibold text-ocean-950 sm:px-5 sm:text-sm">

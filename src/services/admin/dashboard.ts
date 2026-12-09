@@ -13,7 +13,9 @@ import {
 } from "@/lib/business-rules";
 import { demoNow } from "./_demo/db";
 import { db, snapshot, zoneForProperty } from "./core";
+import { isSupabaseMode, ServiceQueryError, unwrap } from "./mode";
 import { assigneeName } from "./orders";
+import { getLiveOverviewRemote } from "./remote/dashboard";
 import type { Order, Zone } from "./types";
 
 export type DashboardAlert =
@@ -42,7 +44,41 @@ export type DashboardData = {
   exchangeRate: number | null;
 };
 
-const OPERATING: OrderStatus[] = ["payment_confirmed", "preparing", "awaiting_substitution_approval", "ready_for_delivery", "out_for_delivery"];
+/**
+ * Resumen con datos reales (modo Supabase). Solo incluye lo que existe en la
+ * base de la Etapa A: configuración, perfiles fiscales y tipo de cambio.
+ */
+export type LiveOverview = {
+  now: string;
+  settings: {
+    minLeadHours: number;
+    deliveryFeeCents: number;
+    pricesIncludeTax: boolean;
+    unpaidOrderExpiryHours: number;
+    substitutionResponseHours: number;
+    updatedAt: string;
+  };
+  exchangeRate: { mxnPerUnit: number; effectiveFrom: string } | null;
+  scheduledRates: number;
+  totalRates: number;
+  taxProfiles: { total: number; active: number };
+  /** Configuración necesaria antes de vender (true = completa). */
+  setup: {
+    exchangeRate: boolean;
+    taxProfiles: boolean;
+    deliveryFeeTaxProfile: boolean;
+    transferWhatsapp: boolean;
+    transferInstructions: boolean;
+  };
+};
+
+/** Solo en modo Supabase: en la demostración se usa `getDashboard()`. */
+export async function getLiveOverview(): Promise<LiveOverview> {
+  if (!isSupabaseMode()) throw new ServiceQueryError("unavailable");
+  return unwrap(await getLiveOverviewRemote());
+}
+
+const OPERATING: OrderStatus[] =["payment_confirmed", "preparing", "awaiting_substitution_approval", "ready_for_delivery", "out_for_delivery"];
 
 export async function getDashboard(): Promise<DashboardData> {
   const database = db();

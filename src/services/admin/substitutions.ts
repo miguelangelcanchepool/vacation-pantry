@@ -8,6 +8,7 @@ import {
   checkSubstitutionResponse,
   isSubstitutionExpired,
   priceDifferenceCents,
+  substituteLineTotal,
   resolveSubstitution,
   substitutionExpiresAt,
   type ResponseChannel,
@@ -17,6 +18,8 @@ import { commitDemoChange, demoActor, demoNow, newDemoId } from "./_demo/db";
 import { applyOrderStatus, applyRefund, approvedPayment, type AuditList } from "./_demo/order-ops";
 import { allowed, db, denied, failure, notFound, snapshot, success, userName } from "./core";
 import type { DemoDatabase, OrderItem, Product, ServiceResult, SubstitutionRequest } from "./types";
+import { afterWrite, isSupabaseMode, unwrap } from "./mode";
+import { listSubstituteCandidatesRemote, listSubstitutionsRemote, proposeSubstitutionRemote, recordSubstitutionResponseRemote } from "./remote/operations";
 
 export type SubstitutionRow = SubstitutionRequest & {
   orderNumber: string;
@@ -30,6 +33,7 @@ export type SubstitutionRow = SubstitutionRequest & {
 };
 
 export async function listSubstitutions(): Promise<{ rows: SubstitutionRow[]; now: string }> {
+  if (isSupabaseMode()) return unwrap(await listSubstitutionsRemote());
   const database = db();
   const now = demoNow();
   const rows = [...database.substitutions]
@@ -53,6 +57,7 @@ export async function listSubstitutions(): Promise<{ rows: SubstitutionRow[]; no
 
 /** Productos que se pueden proponer: activos, disponibles y sin superar el importe de la línea. */
 export async function listSubstituteCandidates(itemId: string): Promise<Product[]> {
+  if (isSupabaseMode()) return unwrap(await listSubstituteCandidatesRemote(itemId));
   const database = db();
   const item = database.orderItems.find((line) => line.id === itemId);
   if (!item) return [];
@@ -105,8 +110,8 @@ function applyOutcome(database: DemoDatabase, request: SubstitutionRequest, outc
       quantity: request.proposedQuantity,
       unitPriceCents: request.proposedUnitPriceCents,
       lineSubtotalCents: subtotal,
-      lineDiscountCents: 0,
-      lineTotalCents: subtotal,
+      lineDiscountCents: subtotal - substituteLineTotal(subtotal, item.lineSubtotalCents, item.lineDiscountCents),
+      lineTotalCents: substituteLineTotal(subtotal, item.lineSubtotalCents, item.lineDiscountCents),
       taxProfileCode: item.taxProfileCode,
       status: "purchased",
       substitutesItemId: item.id,
@@ -135,6 +140,7 @@ export async function proposeSubstitution(input: {
   proposedProductId: string | null;
   quantity: number;
 }): Promise<ServiceResult> {
+  if (isSupabaseMode()) return afterWrite(await proposeSubstitutionRemote(input));
   if (!allowed("orders.operate")) return denied();
   const database = db();
   const actor = demoActor();
@@ -163,7 +169,7 @@ export async function proposeSubstitution(input: {
       proposedName: product?.name ?? null,
       proposedQuantity: proposed?.quantity ?? null,
       proposedUnitPriceCents: proposed?.unitPriceCents ?? null,
-      priceDifferenceCents: priceDifferenceCents(item.lineSubtotalCents, proposed),
+      priceDifferenceCents: priceDifferenceCents(item.lineSubtotalCents, proposed, item.lineDiscountCents),
       status: "pending",
       requestedBy: actor.userId,
       requestedAt: now,
@@ -191,6 +197,7 @@ export async function recordSubstitutionResponse(input: {
   channel: ResponseChannel;
   evidence: string;
 }): Promise<ServiceResult> {
+  if (isSupabaseMode()) return afterWrite(await recordSubstitutionResponseRemote(input));
   if (!allowed("orders.operate")) return denied();
   const database = db();
   const actor = demoActor();
@@ -216,6 +223,8 @@ export async function recordSubstitutionResponse(input: {
 
 /** Simula la tarea programada "vencer sustituciones" (V2 7.5): retira y reembolsa. */
 export async function runSubstitutionExpiryJob(): Promise<ServiceResult<{ expired: number }>> {
+  // Modo Supabase: la tarea corre en el servidor (/api/cron/expire), pendiente de D-08.
+  if (isSupabaseMode()) return { ok: false, code: "unavailable" };
   const database = db();
   const now = demoNow();
   const due = database.substitutions.filter((request) => request.status === "pending" && isSubstitutionExpired(request.expiresAt, now));

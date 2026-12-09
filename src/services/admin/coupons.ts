@@ -6,6 +6,8 @@ import { checkCouponDefinition, couponLifecycle, type CouponLifecycle, type Coup
 import { commitDemoChange, demoActor, demoNow, newDemoId } from "./_demo/db";
 import { allowed, db, denied, failure, notFound, snapshot, success } from "./core";
 import type { Coupon, ServiceResult } from "./types";
+import { afterWrite, isSupabaseMode, unwrap } from "./mode";
+import { createCouponRemote, listCouponsRemote, setCouponActiveRemote } from "./remote/people";
 
 export type CouponRow = Coupon & {
   usedCount: number;
@@ -14,6 +16,7 @@ export type CouponRow = Coupon & {
 };
 
 export async function listCoupons(): Promise<CouponRow[]> {
+  if (isSupabaseMode()) return unwrap(await listCouponsRemote());
   const database = db();
   const now = demoNow();
   return snapshot(
@@ -36,6 +39,7 @@ export async function listCoupons(): Promise<CouponRow[]> {
 }
 
 export async function setCouponActive(couponId: string, isActive: boolean): Promise<ServiceResult> {
+  if (isSupabaseMode()) return afterWrite(await setCouponActiveRemote(couponId, isActive));
   if (!allowed("coupons.write")) return denied();
   const coupon = db().coupons.find((item) => item.id === couponId);
   if (!coupon) return notFound();
@@ -47,6 +51,7 @@ export async function setCouponActive(couponId: string, isActive: boolean): Prom
 }
 
 export async function createCoupon(input: CouponRules & { description: string }): Promise<ServiceResult> {
+  if (isSupabaseMode()) return afterWrite(await createCouponRemote(input));
   if (!allowed("coupons.write")) return denied();
   const database = db();
   const code = input.code.trim().toUpperCase();

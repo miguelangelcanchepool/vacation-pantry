@@ -5,6 +5,10 @@
 import { commitDemoChange } from "./_demo/db";
 import { allowed, db, denied, notFound, snapshot, success } from "./core";
 import type { Customer, DirectoryEntry, Order, PartnerVilla, ServiceResult } from "./types";
+import { afterWrite, isSupabaseMode, unwrap } from "./mode";
+import { listCustomersRemote, listVillasRemote, moveVillaRemote, removeVillaRemote, saveVillaRemote, setVillaPublishedRemote, type VillaInput } from "./remote/people";
+
+export type { VillaInput } from "./remote/people";
 
 export type CustomerRow = Customer & {
   orderCount: number;
@@ -15,6 +19,7 @@ export type CustomerRow = Customer & {
 };
 
 export async function listCustomers(): Promise<CustomerRow[]> {
+  if (isSupabaseMode()) return unwrap(await listCustomersRemote());
   const database = db();
   return snapshot(
     database.customers.map((customer) => {
@@ -62,10 +67,12 @@ export async function setDirectoryActive(entryId: string, isActive: boolean): Pr
 }
 
 export async function listVillas(): Promise<PartnerVilla[]> {
+  if (isSupabaseMode()) return unwrap(await listVillasRemote());
   return snapshot([...db().villas].sort((a, b) => a.sortOrder - b.sortOrder));
 }
 
 export async function setVillaPublished(villaId: string, isPublished: boolean): Promise<ServiceResult> {
+  if (isSupabaseMode()) return afterWrite(await setVillaPublishedRemote(villaId, isPublished));
   if (!allowed("villas.write")) return denied();
   const villa = db().villas.find((item) => item.id === villaId);
   if (!villa) return notFound();
@@ -79,6 +86,7 @@ export async function setVillaPublished(villaId: string, isPublished: boolean): 
 
 /** Cambia el orden de aparición en la página de inicio. */
 export async function moveVilla(villaId: string, direction: -1 | 1): Promise<ServiceResult> {
+  if (isSupabaseMode()) return afterWrite(await moveVillaRemote(villaId, direction));
   if (!allowed("villas.write")) return denied();
   const villas = [...db().villas].sort((a, b) => a.sortOrder - b.sortOrder);
   const index = villas.findIndex((item) => item.id === villaId);
@@ -92,4 +100,15 @@ export async function moveVilla(villaId: string, direction: -1 | 1): Promise<Ser
     return [{ action: "update", tableName: "partner_villas", recordId: villa.id, recordLabel: villa.name, oldData: { sort_order: old }, newData: { sort_order: villa.sortOrder } }];
   });
   return success(undefined);
+}
+
+/** Alta o edición de una villa (solo modo Supabase: la demostración usa ejemplos fijos). */
+export async function saveVilla(villaId: string, isNew: boolean, input: VillaInput): Promise<ServiceResult> {
+  if (!isSupabaseMode()) return { ok: false, code: "unavailable" };
+  return afterWrite(await saveVillaRemote(villaId, isNew, input));
+}
+
+export async function removeVilla(villaId: string): Promise<ServiceResult> {
+  if (!isSupabaseMode()) return { ok: false, code: "unavailable" };
+  return afterWrite(await removeVillaRemote(villaId));
 }
