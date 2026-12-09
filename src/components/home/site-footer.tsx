@@ -80,14 +80,6 @@ export async function SiteFooter() {
             {isStoreDemo() ? `${t("notice")} · ${t("photos")}` : t("photos")}
           </p>
         </div>
-
-        {/* Firma de autor: el texto se mantiene en español en ambos idiomas. */}
-        <p lang="es" className="mt-8 text-center font-display text-sm italic tracking-wide text-shell-50/60">
-          Hecho con amor por <span className="font-medium not-italic text-shell-50/85">NomiTech</span>{" "}
-          <span className="not-italic text-shell-50">
-            ❤️
-          </span>
-        </p>
       </div>
     </footer>
   );
