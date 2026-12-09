@@ -12,7 +12,7 @@ import type { ExchangeRateRow, StoreSettingsPatch, StoreSettingsView } from "../
 import type { ExchangeRate, ServiceResult, StoreSettings } from "../types";
 import { dbFailure, ok, remoteContext, type RemoteClient } from "./guard";
 import { readTaxProfiles } from "./tax-read";
-import { revalidateTag } from "next/cache";
+import { updateTag } from "next/cache";
 
 const SETTINGS_COLUMNS =
   "timezone, base_currency, min_lead_hours, delivery_fee_cents, delivery_fee_tax_profile_id, delivery_sat_product_code, delivery_sat_unit_code, prices_include_tax, unpaid_order_expiry_hours, substitution_response_hours, transfer_whatsapp_number, bank_transfer_instructions_es, bank_transfer_instructions_en, order_number_prefix, updated_by, updated_at";
@@ -218,7 +218,9 @@ export async function addExchangeRateRemote(mxnPerUnit: number, effectiveFrom: s
  * fiscal del envío decide si se puede vender: también vence el catálogo.
  */
 function storeSettingsChanged(): ServiceResult {
-  revalidateTag("store-settings", "max");
-  revalidateTag("catalog", "max");
+  // Vencimiento inmediato (solo desde Server Actions): la siguiente visita ya
+  // muestra la tarifa, el tipo de cambio y el catálogo actualizados.
+  updateTag("store-settings");
+  updateTag("catalog");
   return ok(undefined);
 }

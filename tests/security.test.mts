@@ -112,7 +112,10 @@ describe("Caché de la tienda tras cambios en el portal", () => {
 
   it("la configuración de la tienda vence la tarifa y el tipo de cambio en caché", () => {
     const settings = read("src/services/admin/remote/settings.ts");
-    assert.match(settings, /revalidateTag\("store-settings", "max"\)/);
+    assert.match(settings, /^"use server";/);
+    assert.match(settings, /updateTag\("store-settings"\)/);
+    assert.match(settings, /updateTag\("catalog"\)/);
+    assert.doesNotMatch(settings, /revalidateTag\(/);
     for (const name of ["updateStoreSettingsRemote", "addExchangeRateRemote"]) {
       const body = settings.slice(settings.indexOf(`export async function ${name}`));
       const end = body.indexOf("\nexport async function", 10);
