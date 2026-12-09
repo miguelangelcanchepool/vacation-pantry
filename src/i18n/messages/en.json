@@ -161,7 +161,8 @@
     "eyebrow": "Digital grocery store",
     "title": "Build your pantry, item by item.",
     "intro": "Browse the categories, choose quantities and check your pantry anytime. Your vacation, your groceries, your way.",
-    "catalogLabel": "Product catalog"
+    "catalogLabel": "Product catalog",
+    "loading": "Loading the catalog…"
   },
   "Product": {
     "breadcrumb": "Breadcrumb",

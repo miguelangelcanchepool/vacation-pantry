@@ -1,3 +1,4 @@
+import { Suspense } from "react";
 import { PantryBar } from "@/components/cart/pantry-bar";
 import { Benefits } from "@/components/home/benefits";
 import { BestSellers } from "@/components/home/best-sellers";
@@ -21,8 +22,13 @@ export default function HomePage() {
       <SiteHeader />
       <main className="flex-1">
         <Hero />
-        <Categories />
-        <BestSellers />
+        {/* Catálogo leído en cada visita (en caché): el build no consulta Supabase. */}
+        <Suspense>
+          <Categories />
+        </Suspense>
+        <Suspense>
+          <BestSellers />
+        </Suspense>
         <HowItWorks />
         <Benefits />
         <PartnerVillas />

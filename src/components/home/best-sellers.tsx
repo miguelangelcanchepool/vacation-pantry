@@ -1,3 +1,4 @@
+import { connection } from "next/server";
 import { getTranslations } from "next-intl/server";
 import { ProductRail } from "@/components/store/product-rail";
 import { Link } from "@/i18n/navigation";
@@ -7,6 +8,8 @@ import { sectionIds } from "./nav-links";
 
 /** Productos destacados en la página de inicio (secciones comerciales del panel). */
 export async function BestSellers() {
+  // Se lee al recibir la visita (no al compilar); va dentro de <Suspense> en la página.
+  await connection();
   const t = await getTranslations("HomeProducts");
   const catalog = await getTranslations("Catalog");
   const demo = isStoreDemo();

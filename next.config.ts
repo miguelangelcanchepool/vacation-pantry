@@ -1,4 +1,3 @@
-import { createHash } from "node:crypto";
 import type { NextConfig } from "next";
 import createNextIntlPlugin from "next-intl/plugin";
 
@@ -20,47 +19,6 @@ function supabaseStoragePattern() {
     },
   ];
 }
-
-/**
- * Diagnóstico de las variables públicas de Supabase en los builds de Vercel.
- * Solo imprime datos no secretos (la llave publicable ya viaja en el JS del
- * navegador): host de la URL, tipo y longitud de la llave, si trae comillas o
- * espacios, y un resumen SHA-256 corto para compararla sin mostrarla.
- */
-function logSupabasePublicEnvFingerprint() {
-  if (process.env.VERCEL !== "1") return;
-  const url = process.env.NEXT_PUBLIC_SUPABASE_URL ?? "";
-  const key = process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY ?? "";
-  const kind = key.trim().startsWith("sb_publishable_")
-    ? "sb_publishable_"
-    : key.trim().startsWith("sb_secret_")
-      ? "sb_secret_ (incorrecta: es la secreta)"
-      : key.trim().startsWith("eyJ")
-        ? "JWT heredada"
-        : key
-          ? "formato desconocido"
-          : "vacía";
-  let host = "inválida";
-  try {
-    host = new URL(url.trim()).host + new URL(url.trim()).pathname.replace(/^\/$/, "");
-  } catch {}
-  console.log(
-    `[supabase-env] url=${host} llave=${kind} longitud=${key.length} ` +
-      `espacios/comillas=${/^\s|\s$|["']/.test(key)} ` +
-      `sha256=${createHash("sha256").update(key.trim()).digest("hex").slice(0, 12)}`,
-  );
-  // Un valor pegado como «NOMBRE=valor» (línea completa de .env) es inválido.
-  const pasted = Object.entries(process.env)
-    .filter(([name, value]) => value?.trimStart().startsWith(`${name}=`))
-    .map(([name]) => name);
-  const secret = process.env.SUPABASE_SECRET_KEY?.trim() ?? "";
-  console.log(
-    `[supabase-env] ADMIN_DATA_SOURCE=${JSON.stringify(process.env.ADMIN_DATA_SOURCE ?? null)} ` +
-      `SUPABASE_SECRET_KEY definida=${secret !== ""} empieza_con_sb_secret_=${secret.startsWith("sb_secret_")} ` +
-      `valores_con_NOMBRE=: ${pasted.join(",") || "ninguno"}`,
-  );
-}
-logSupabasePublicEnvFingerprint();
 
 const nextConfig: NextConfig = {
   cacheComponents: true,

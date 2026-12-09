@@ -161,7 +161,8 @@
     "eyebrow": "Supermercado digital",
     "title": "Arma tu despensa, producto por producto.",
     "intro": "Explora las categorías, elige cantidades y revisa tu despensa cuando quieras. Tus vacaciones, tu súper, a tu manera.",
-    "catalogLabel": "Catálogo de productos"
+    "catalogLabel": "Catálogo de productos",
+    "loading": "Cargando el catálogo…"
   },
   "Product": {
     "breadcrumb": "Ruta de navegación",

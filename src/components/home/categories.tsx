@@ -1,3 +1,4 @@
+import { connection } from "next/server";
 import { getLocale, getTranslations } from "next-intl/server";
 import { Link } from "@/i18n/navigation";
 import type { Locale } from "@/i18n/routing";
@@ -8,6 +9,8 @@ import { SectionHeading } from "./section-heading";
 
 /** Las categorías de la tienda; cada una abre la tienda filtrada. */
 export async function Categories() {
+  // Se lee al recibir la visita (no al compilar); va dentro de <Suspense> en la página.
+  await connection();
   const t = await getTranslations("Categories");
   const locale = (await getLocale()) as Locale;
   const categories = await listTopCategories();
