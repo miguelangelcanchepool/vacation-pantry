@@ -2,7 +2,7 @@
 
 Proyecto Vercel actual: `https://vacation-pantry.vercel.app` (sin cambio de dominio).
 Supabase: proyecto `mxszfrqowcvfjxiqrrrv`, migraciones 0100–1900 aplicadas.
-Pendiente: migración `20261209002000_fiscal_module.sql` y el despliegue del código.
+Pendiente: migración `20261209002000_fiscal_module.sql` y el despliegue del código (ver `docs/PUBLICACION.md`).
 
 ## 1. Variables en Vercel (Production)
 
@@ -43,48 +43,13 @@ despliegue se rechaza. Opciones (decisión del responsable):
 Pruebas locales: sin `Authorization` o con secreto incorrecto → 401; con secreto → 200;
 sin `CRON_SECRET` → 503. El webhook de Mercado Pago responde 503 mientras no haya credenciales.
 
-## 3. Pasos seguros de despliegue (en orden)
+## 3. Pasos seguros de despliegue
 
-> Cada paso lo ejecuta y autoriza el responsable. Nada de esto se hizo en esta fase.
+El procedimiento ejecutable, con los comandos exactos, los criterios de éxito y la recuperación,
+está en **`docs/PUBLICACION.md`**. Es el único procedimiento vigente.
 
-1. **Respaldo**: en Supabase → Database → Backups, confirmar un respaldo reciente (o crear uno).
-2. **Revisión**: leer `supabase/migrations/20261209002000_fiscal_module.sql` y `docs/FISCAL.md`.
-3. **Aplicar la migración 2000** (antes que el código: el código nuevo lee sus tablas y vistas).
-   Desde la carpeta del proyecto ligado:
-   ```powershell
-   npx supabase migration list --linked
-   ```
-   Debe mostrar 0100–1900 aplicadas y solo 2000 pendiente. Luego:
-   ```powershell
-   npx supabase db push --linked --dry-run
-   ```
-   Si el ensayo muestra únicamente `20261209002000_fiscal_module.sql`:
-   ```powershell
-   npx supabase db push --linked
-   ```
-   La migración corre en una transacción; si falla no deja cambios.
-   Efectos inmediatos:
-   - la base rechaza ventas con perfiles DEMO;
-   - la vista pública `public_catalog_products` deja de listar productos que no se pueden vender
-     (perfil DEMO, inactivo, sin tasa vigente o cuota por litro sin litros).
-   - La tienda publicada hoy (despliegue anterior, catálogo estático) no lee esa vista: no cambia
-     hasta desplegar el código nuevo. Con el código nuevo y sin clasificar (paso 4), la tienda
-     mostraría 0 productos, por eso el paso 4 va antes del despliegue.
-4. **Clasificación fiscal** (con el contador): en el portal o con
-   `docs/sql/fiscal-asignacion-propuesta.sql`: agua → `IVA16`, entrega → `ENTREGA_IVA16`,
-   validar perfiles y productos, capturar claves SAT.
-5. **Variables en Vercel** (sección 1) y decisión del plan (sección 2).
-6. **Verificación local contra producción** (solo lectura):
-   ```powershell
-   npm run check:production
-   ```
-   Debe terminar "Sin bloqueos". Los avisos (validaciones pendientes, fotos, villas) no bloquean.
-7. **Push y despliegue**: subir la rama `fase-final-fiscal` (Vercel crea una vista previa),
-   probarla, y después integrar en `main` (la rama de producción; hoy `origin/main` es la versión
-   anterior con catálogo estático). Las vistas previas usan las variables de *Preview*: no
-   apuntarlas a la base de producción si se van a crear pedidos.
-8. **Prueba de humo en producción** con un pedido de prueba por transferencia (correo `@example.com`),
-   confirmarlo y cancelarlo desde el portal; revisar Vercel → Cron Jobs tras 15 minutos.
+Nota: con la CLI de Supabase 3.x el destino por omisión es la base **local**. Todos los
+comandos contra producción llevan `--remote`; `--linked` está obsoleto.
 
 ## 4. Datos de prueba existentes en producción
 
@@ -117,8 +82,9 @@ exige AAL2 en la base (migración 1900).
 - **Código**: en Vercel → Deployments, "Promote to Production" del despliegue anterior (inmediato).
 - **Migración 2000**: es aditiva (columnas, tablas, vistas y funciones nuevas o reemplazadas).
   Si el código nuevo falla, volver al despliegue anterior basta: el código anterior no usa las
-  piezas nuevas. Revertir la migración no es necesario y no se debe improvisar; ante un daño de
-  datos, restaurar el respaldo del paso 1 (Supabase → Database → Backups), con autorización.
+  piezas nuevas. Si la base misma no se comporta bien, existe una reversión funcional probada
+  sin pérdida de datos (`docs/sql/reversion-20261209002000.sql`). Ante un daño de datos, restaurar
+  el respaldo. Casos y pasos: `docs/PUBLICACION.md` → Recuperación.
 - **Mercado Pago**: deshabilitar el método en el portal (Métodos de pago) deja solo transferencia
   sin desplegar nada.
 
