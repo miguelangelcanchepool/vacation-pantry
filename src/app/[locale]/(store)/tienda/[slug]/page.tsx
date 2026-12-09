@@ -8,14 +8,12 @@ import { ProductCard } from "@/components/store/product-card";
 import { ProductPhoto } from "@/components/store/product-photo";
 import { Link } from "@/i18n/navigation";
 import type { Locale } from "@/i18n/routing";
-import { getProductBySlug, listCategories, listProductSlugs, listRelatedProducts } from "@/lib/catalog/repository";
+import { getProductBySlug, listCategories, listRelatedProducts } from "@/lib/catalog/repository";
 
-export async function generateStaticParams() {
-  const slugs = await listProductSlugs();
-  // Con Cache Components se necesita al menos un parámetro conocido; un
-  // catálogo vacío solo genera la página 404.
-  return slugs.length > 0 ? slugs.map((slug) => ({ slug })) : [{ slug: "sin-productos" }];
-}
+// Sin generateStaticParams: las fichas se generan en la primera visita (el
+// catálogo se administra desde el portal y cambia sin volver a desplegar).
+// El build no depende de cuántos productos haya; la lectura sigue en caché
+// (`"use cache"`, etiqueta `catalog`) y un error de Supabase no se oculta.
 
 async function currentLocale(): Promise<Locale> {
   return (await getLocale()) as Locale;

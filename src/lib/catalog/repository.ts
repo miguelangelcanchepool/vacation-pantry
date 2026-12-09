@@ -153,10 +153,6 @@ export async function getProductBySlug(slug: string): Promise<Product | undefine
   return (await loadCatalog()).products.find((p) => p.slug === slug);
 }
 
-export async function listProductSlugs(): Promise<string[]> {
-  return (await loadCatalog()).products.map((p) => p.slug);
-}
-
 export async function listRelatedProducts(product: Product, limit = 4): Promise<Product[]> {
   return (await loadCatalog()).products
     .filter((p) => p.categoryId === product.categoryId && p.id !== product.id && p.availability === "available")
