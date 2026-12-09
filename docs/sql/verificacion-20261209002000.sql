@@ -1,7 +1,7 @@
 -- Vacation Pantry | Verificación posterior a la migración 20261209002000_fiscal_module.sql
 --
 -- SOLO LECTURA: únicamente consultas SELECT. No modifica nada.
--- Ejecutar en Supabase → SQL Editor justo después de `npx supabase db push --linked`.
+-- Ejecutar en Supabase → SQL Editor justo después de `npx supabase db push --remote`.
 -- Cada fila muestra `ok = true` si la comprobación pasa. Cualquier `false` → detenerse
 -- y seguir la sección "Recuperación" de docs/PUBLICACION.md (no improvisar arreglos).
 --
