@@ -94,6 +94,15 @@ describe("Pagos: el regreso del navegador no confirma pagos", () => {
 });
 
 describe("Caché de la tienda tras cambios en el portal", () => {
+  it("el catálogo se vence de inmediato (updateTag), sin servir la versión anterior", () => {
+    for (const file of ["catalog.ts", "catalog-import.ts", "tax.ts"]) {
+      const source = read(`src/services/admin/remote/${file}`);
+      assert.match(source, /^"use server";/, file);
+      assert.match(source, /updateTag\("catalog"\)/, file);
+      assert.doesNotMatch(source, /revalidateTag\(/, file);
+    }
+  });
+
   it("la configuración de la tienda vence la tarifa y el tipo de cambio en caché", () => {
     const settings = read("src/services/admin/remote/settings.ts");
     assert.match(settings, /revalidateTag\("store-settings", "max"\)/);
@@ -106,7 +115,7 @@ describe("Caché de la tienda tras cambios en el portal", () => {
 
   it("los cambios fiscales vencen el catálogo público", () => {
     const tax = read("src/services/admin/remote/tax.ts");
-    assert.match(tax, /revalidateTag\("catalog", "max"\)/);
+    assert.match(tax, /updateTag\("catalog"\)/);
     for (const name of ["setTaxProfileActiveRemote", "addTaxRateRemote", "deleteTaxRateRemote", "updateProductTaxRemote"]) {
       const body = tax.slice(tax.indexOf(`export async function ${name}`));
       const end = body.indexOf("\nexport async function", 10);

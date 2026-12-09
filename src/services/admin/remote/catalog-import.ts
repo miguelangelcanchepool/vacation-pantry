@@ -11,7 +11,7 @@
  *   operación real).
  * - Las fotos se suben después desde la ficha del producto.
  */
-import { revalidateTag } from "next/cache";
+import { updateTag } from "next/cache";
 import { checkProduct } from "@/lib/business-rules";
 import { isDemoTaxProfileCode, MAX_IMPORT_ROWS, type CatalogImportRow } from "@/lib/catalog/csv";
 import type { ServiceResult } from "../types";
@@ -158,6 +158,7 @@ export async function importCatalogRemote(rows: CatalogImportRow[], apply: boole
     results.push({ line: row.line, sku: row.sku, action: current ? "update" : "create" });
   }
 
-  if (changed) revalidateTag("catalog", "max");
+  // Vence el catálogo público: la siguiente visita a la tienda lee lo importado.
+  if (changed) updateTag("catalog");
   return ok({ applied: apply, results });
 }

@@ -12,7 +12,7 @@
  * Cada acción pasa por `remoteContext()` (sesión, cuenta activa, permiso y
  * MFA); después RLS y los disparadores de la base vuelven a decidir.
  */
-import { revalidateTag } from "next/cache";
+import { updateTag } from "next/cache";
 import { checkTaxRate, type IepsQuotaMeasure, type TaxTreatment } from "@/lib/business-rules";
 import type {
   ProductTaxRow,
@@ -353,6 +353,6 @@ export async function updateProductTaxRemote(productId: string, input: ProductTa
  * para vender (migración 2000): cualquier cambio fiscal vence su caché.
  */
 function catalogChanged(): ServiceResult {
-  revalidateTag("catalog", "max");
+  updateTag("catalog");
   return ok(undefined);
 }

@@ -10,7 +10,7 @@
  * secreta. La subida del archivo la hace el navegador con la sesión del
  * usuario; aquí se registra la ruta y se borran archivos retirados.
  */
-import { revalidateTag } from "next/cache";
+import { updateTag } from "next/cache";
 import { checkCategory, checkImageAlt, checkProduct } from "@/lib/business-rules";
 import {
   buildCategoryTree,
@@ -198,10 +198,12 @@ async function readCategories(supabase: RemoteClient) {
 
 /**
  * La tienda pública guarda el catálogo en caché (etiqueta `catalog`); cada
- * escritura correcta la marca como vencida para que la tienda se actualice.
+ * escritura correcta la vence con `updateTag`: la siguiente visita ya lee los
+ * datos nuevos (con el vencimiento diferido, perfil "max", la primera visita
+ * recibía la versión anterior). Solo se puede llamar desde Server Actions, como aquí.
  */
 function storeChanged<T>(data: T): ServiceResult<T> {
-  revalidateTag("catalog", "max");
+  updateTag("catalog");
   return ok(data);
 }
 
