@@ -86,8 +86,15 @@ async function loadCatalog(): Promise<Catalog> {
   ]);
 
   // Un error de lectura no debe mostrar una tienda vacía como si fuera real.
+  // Se informa estado HTTP y mensaje de Supabase (nunca la llave): 401 "Invalid API key"
+  // = llave publicable incorrecta; estado 0 "fetch failed" = URL de Supabase incorrecta.
   for (const result of [categories, products, highlights]) {
-    if (result.error) throw new Error(`No se pudo leer el catálogo (código ${result.error.code ?? "desconocido"}).`);
+    if (result.error) {
+      throw new Error(
+        `No se pudo leer el catálogo (código ${result.error.code || "sin código"}, HTTP ${result.status}: ${result.error.message}). ` +
+          "Revisar NEXT_PUBLIC_SUPABASE_URL y NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY del entorno.",
+      );
+    }
   }
 
   return {
