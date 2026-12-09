@@ -134,3 +134,33 @@ describe("Mercado Pago: notificaciones y reembolsos", () => {
     assert.equal(outcomeError({ kind: "retry", error: "mercadopago_http_500" }), "mercadopago_http_500");
   });
 });
+
+describe("Vencimientos compatibles con Vercel Hobby", () => {
+  it("vercel.json programa tareas como máximo una vez al día", async () => {
+    const { readFileSync } = await import("node:fs");
+    const config = JSON.parse(readFileSync(new URL("../vercel.json", import.meta.url), "utf8")) as { crons?: { path: string; schedule: string }[] };
+    const crons = config.crons ?? [];
+    assert.ok(crons.some((cron) => cron.path === "/api/cron/expire"));
+    for (const cron of crons) {
+      const [minute, hour] = cron.schedule.split(" ");
+      assert.match(minute, /^\d+$/, `${cron.path}: minuto fijo`);
+      assert.match(hour, /^\d+$/, `${cron.path}: hora fija (Hobby: diario)`);
+    }
+  });
+
+  it("el checkout vence los pedidos sin pago antes de crear el nuevo", async () => {
+    const { readFileSync } = await import("node:fs");
+    const source = readFileSync(new URL("../src/lib/checkout/actions.ts", import.meta.url), "utf8");
+    const expire = source.indexOf("await expireOverdueOrders()");
+    assert.ok(expire > 0 && expire < source.indexOf('rpc("store_create_order"'));
+  });
+
+  it("solo un pedido pendiente con plazo vencido se vence al abrirlo", async () => {
+    const { isOverdueUnpaid } = await import("../src/lib/orders/expiry");
+    const now = Date.parse("2026-12-10T12:00:00Z");
+    assert.equal(isOverdueUnpaid({ status: "pending_payment", paymentDueAt: "2026-12-10T11:59:00Z" }, now), true);
+    assert.equal(isOverdueUnpaid({ status: "pending_payment", paymentDueAt: "2026-12-10T12:01:00Z" }, now), false);
+    assert.equal(isOverdueUnpaid({ status: "payment_confirmed", paymentDueAt: "2026-12-10T11:00:00Z" }, now), false);
+    assert.equal(isOverdueUnpaid({ status: "pending_payment", paymentDueAt: null }, now), false);
+  });
+});

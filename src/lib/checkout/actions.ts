@@ -4,6 +4,7 @@ import { isDemoTaxProfileCode } from "@/lib/catalog/csv";
 import { isProductionDeployment } from "@/lib/env/deployment";
 import { getMercadoPago } from "@/lib/payments/mercadopago";
 import { getCustomerOrder } from "@/lib/orders/customer";
+import { expireOverdueOrders } from "@/lib/orders/expiry";
 import { isStoreDemo } from "@/lib/store/data-source";
 import { createSupabaseSecretClient } from "@/lib/supabase/admin";
 import { enabledPaymentMethods, hashAccessToken, siteUrl, trackingPath } from "./server";
@@ -85,6 +86,10 @@ export async function placeOrder(raw: unknown): Promise<PlaceOrderResult> {
     const codes = (data ?? []).map((row) => String((row.tax_profiles as unknown as { code: string }).code));
     if (codes.some(isDemoTaxProfileCode)) return { ok: false, error: "tax_profile_not_ready" };
   }
+
+  // Vercel Hobby: sin tarea frecuente, los pedidos vencidos se liberan aquí
+  // antes de revisar horario y cupones (V2 7.5).
+  await expireOverdueOrders();
 
   const { data, error } = await secret.rpc("store_create_order", {
     p: {

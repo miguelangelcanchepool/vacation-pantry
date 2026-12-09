@@ -5,6 +5,7 @@ import { getLocale, getTranslations } from "next-intl/server";
 import { OrderTracking } from "@/components/orders/order-tracking";
 import { getTransferInstructions } from "@/lib/checkout/server";
 import { getCustomerOrder } from "@/lib/orders/customer";
+import { expireOverdueOrders, isOverdueUnpaid } from "@/lib/orders/expiry";
 import { isStoreDemo } from "@/lib/store/data-source";
 
 export async function generateMetadata(): Promise<Metadata> {
@@ -23,8 +24,14 @@ async function TrackingContent({
   const [{ number }, query, locale] = await Promise.all([params, searchParams, getLocale()]);
   const token = typeof query.t === "string" ? query.t : "";
   const orderNumber = decodeURIComponent(number);
-  const order = await getCustomerOrder(orderNumber, token);
+  let order = await getCustomerOrder(orderNumber, token);
   if (!order) notFound();
+  // Plazo vencido: se vence antes de mostrarlo para no dar instrucciones de
+  // pago de un pedido que ya no se puede pagar (Vercel Hobby, V2 7.5).
+  if (isOverdueUnpaid(order)) {
+    await expireOverdueOrders();
+    order = (await getCustomerOrder(orderNumber, token)) ?? order;
+  }
   const transfer =
     order.payment?.providerCode === "bank_transfer" && order.status === "pending_payment"
       ? await getTransferInstructions(locale === "en" ? "en" : "es")
