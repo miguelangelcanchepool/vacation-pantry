@@ -98,13 +98,17 @@ export async function placeOrder(raw: unknown): Promise<PlaceOrderResult> {
       locale: input.locale,
       display_currency: input.displayCurrency,
       customer: input.customer,
+      // El checkout ya no pide estancia, hora ni huéspedes. La base aún exige
+      // arrival_date y departure_date (NOT NULL) y que la entrega caiga dentro
+      // de la estancia: sin migración, ambas se fijan en la fecha de entrega
+      // (el portal reconoce este caso y no las muestra como estancia).
       stay: {
         property_name: input.stay.propertyName,
         delivery_address: input.stay.deliveryAddress,
-        arrival_date: input.stay.arrivalDate,
-        arrival_time: input.stay.arrivalTime,
-        departure_date: input.stay.departureDate,
-        guests: input.stay.guests,
+        arrival_date: input.deliveryDate,
+        arrival_time: null,
+        departure_date: input.deliveryDate,
+        guests: null,
         instructions: input.stay.instructions,
       },
       delivery_date: input.deliveryDate,

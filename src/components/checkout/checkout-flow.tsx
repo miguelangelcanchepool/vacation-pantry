@@ -8,7 +8,7 @@ import { ProductPhoto } from "@/components/store/product-photo";
 import { usePrice, useDisplayCurrency, useStoreContext } from "@/components/store/store-context";
 import { Link } from "@/i18n/navigation";
 import type { Locale } from "@/i18n/routing";
-import { addDays, cancunDate } from "@/lib/business-rules/time";
+import { cancunDate } from "@/lib/business-rules/time";
 import { clearCart } from "@/lib/cart/store";
 import { placeOrder } from "@/lib/checkout/actions";
 import type { CheckoutOptions, PaymentMethod, ProofChannel } from "@/lib/checkout/types";
@@ -103,8 +103,6 @@ function RealCheckout({ lines, options }: { lines: ResolvedLine[]; options: Chec
   const displayCurrency = useDisplayCurrency();
   const today = now ? cancunDate(now) : "";
 
-  const [arrival, setArrival] = useState("");
-  const [departure, setDeparture] = useState("");
   const [deliveryDate, setDeliveryDate] = useState("");
   const [slotId, setSlotId] = useState("");
   const [paymentMethod, setPaymentMethod] = useState<PaymentMethod | "">(options.paymentMethods[0] ?? "");
@@ -114,22 +112,19 @@ function RealCheckout({ lines, options }: { lines: ResolvedLine[]; options: Chec
 
   const slots = useMemo(
     () =>
-      now && arrival && departure && deliveryDate
+      now && deliveryDate
         ? eligibleSlots({
             slots: options.slots,
             blackoutDates: options.blackoutDates,
             deliveryDate,
-            arrivalDate: arrival,
-            departureDate: departure,
             minLeadHours: options.minLeadHours,
             now,
           })
         : [],
-    [now, arrival, departure, deliveryDate, options],
+    [now, deliveryDate, options],
   );
   const selectedSlot = slots.some((slot) => slot.id === slotId) ? slotId : "";
   const canOrder = options.ordersEnabled && options.paymentMethods.length > 0 && options.slots.length > 0;
-  const deliveryMin = arrival ? (addDays(arrival, -1) > today ? addDays(arrival, -1) : today) : today;
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -149,10 +144,6 @@ function RealCheckout({ lines, options }: { lines: ResolvedLine[]; options: Chec
         stay: {
           propertyName: form.get("property"),
           deliveryAddress: form.get("address"),
-          arrivalDate: arrival,
-          arrivalTime: form.get("arrivalTime") || null,
-          departureDate: departure,
-          guests: form.get("guests") ? Number(form.get("guests")) : null,
           instructions: form.get("notes") || null,
         },
         deliveryDate,
@@ -229,30 +220,6 @@ function RealCheckout({ lines, options }: { lines: ResolvedLine[]; options: Chec
               {t("address")}
               <input name="address" required maxLength={300} autoComplete="street-address" className={input} />
             </label>
-            <label className={label}>
-              {t("arrivalDate")}
-              <input name="arrival" type="date" required min={today} value={arrival} onChange={(e) => setArrival(e.target.value)} className={input} />
-            </label>
-            <label className={label}>
-              {t("arrivalTime")}
-              <input name="arrivalTime" type="time" className={input} />
-            </label>
-            <label className={label}>
-              {t("departureDate")}
-              <input
-                name="departure"
-                type="date"
-                required
-                min={arrival || today}
-                value={departure}
-                onChange={(e) => setDeparture(e.target.value)}
-                className={input}
-              />
-            </label>
-            <label className={label}>
-              {t("guests")}
-              <input name="guests" type="number" min={1} max={30} defaultValue={2} className={input} />
-            </label>
             <label className={`${label} sm:col-span-2`}>
               {t("accessNotes")}
               <textarea name="notes" rows={3} maxLength={1000} placeholder={t("accessPlaceholder")} className={input} />
@@ -269,9 +236,7 @@ function RealCheckout({ lines, options }: { lines: ResolvedLine[]; options: Chec
                 name="deliveryDate"
                 type="date"
                 required
-                disabled={!arrival || !departure}
-                min={deliveryMin}
-                max={departure || undefined}
+                min={today}
                 value={deliveryDate}
                 onChange={(e) => setDeliveryDate(e.target.value)}
                 className={input}

@@ -35,13 +35,10 @@ export type CheckoutInput = {
   locale: "es" | "en";
   displayCurrency: "MXN" | "USD";
   customer: { name: string; email: string; phone: string };
+  /** Datos de entrega. El checkout ya no pide fechas de estancia, hora ni huéspedes. */
   stay: {
     propertyName: string;
     deliveryAddress: string;
-    arrivalDate: string;
-    arrivalTime: string | null;
-    departureDate: string;
-    guests: number | null;
     instructions: string | null;
   };
   deliveryDate: string;

@@ -44,7 +44,7 @@ export function mapOrder(row: Row): Order {
     arrivalDate: String(row.arrival_date),
     arrivalTime: str(row.arrival_time)?.slice(0, 5) ?? null,
     departureDate: String(row.departure_date),
-    guests: num(row.guests),
+    guests: row.guests === null || row.guests === undefined ? null : num(row.guests),
     deliveryInstructions: str(row.delivery_instructions),
     deliveryDate: String(row.delivery_date),
     deliverySlotId: String(row.delivery_slot_id),

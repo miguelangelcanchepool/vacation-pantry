@@ -12,7 +12,6 @@ export const MAX_CHECKOUT_LINES = 60;
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
-const TIME = /^([01]\d|2[0-3]):[0-5]\d$/;
 const EMAIL = /^[^@\s]+@[^@\s]+\.[^@\s]+$/;
 const TOKEN = /^[A-Za-z0-9_-]{43}$/;
 const COUPON = /^[A-Z0-9_-]{3,30}$/;
@@ -55,21 +54,6 @@ export function validateCheckoutInput(raw: unknown): ValidationResult {
   if (!propertyName) return { ok: false, field: "property" };
   const deliveryAddress = text(stay.deliveryAddress, 300);
   if (!deliveryAddress) return { ok: false, field: "address" };
-  const arrivalDate = typeof stay.arrivalDate === "string" && isRealDate(stay.arrivalDate) ? stay.arrivalDate : null;
-  if (!arrivalDate) return { ok: false, field: "arrival" };
-  const departureDate = typeof stay.departureDate === "string" && isRealDate(stay.departureDate) ? stay.departureDate : null;
-  if (!departureDate || departureDate < arrivalDate) return { ok: false, field: "departure" };
-  let arrivalTime: string | null = null;
-  if (stay.arrivalTime) {
-    if (typeof stay.arrivalTime !== "string" || !TIME.test(stay.arrivalTime)) return { ok: false, field: "arrivalTime" };
-    arrivalTime = stay.arrivalTime;
-  }
-  let guests: number | null = null;
-  if (stay.guests !== null && stay.guests !== undefined && stay.guests !== "") {
-    const value = Number(stay.guests);
-    if (!Number.isInteger(value) || value < 1 || value > 30) return { ok: false, field: "guests" };
-    guests = value;
-  }
   const instructions = optionalText(stay.instructions, 1000);
   if (instructions === undefined) return { ok: false, field: "notes" };
 
@@ -111,7 +95,7 @@ export function validateCheckoutInput(raw: unknown): ValidationResult {
       locale: input.locale,
       displayCurrency,
       customer: { name, email, phone },
-      stay: { propertyName, deliveryAddress, arrivalDate, arrivalTime, departureDate, guests, instructions },
+      stay: { propertyName, deliveryAddress, instructions },
       deliveryDate,
       deliverySlotId: input.deliverySlotId.toLowerCase(),
       couponCode,
@@ -131,14 +115,13 @@ export function isoWeekday(date: string): number {
 
 /**
  * Horarios elegibles para una fecha: activos ese día de la semana, fecha no
- * bloqueada, dentro de la estancia y con la anticipación mínima (V2 6.2).
+ * bloqueada y con la anticipación mínima (V2 6.2). El checkout ya no pide
+ * fechas de estancia: la única regla de fecha es la anticipación.
  */
 export function eligibleSlots(input: {
   slots: DeliverySlotOption[];
   blackoutDates: string[];
   deliveryDate: string;
-  arrivalDate: string;
-  departureDate: string;
   minLeadHours: number;
   now: string;
 }): DeliverySlotOption[] {
@@ -150,8 +133,9 @@ export function eligibleSlots(input: {
       checkDeliverySchedule({
         deliveryDate: input.deliveryDate,
         slot,
-        arrivalDate: input.arrivalDate,
-        departureDate: input.departureDate,
+        // Sin estancia: la fecha de entrega es su propio rango.
+        arrivalDate: input.deliveryDate,
+        departureDate: input.deliveryDate,
         now: input.now,
         minLeadHours: input.minLeadHours,
       }).ok,

@@ -240,7 +240,8 @@ export type Order = {
   arrivalDate: string;
   arrivalTime: string | null;
   departureDate: string;
-  guests: number;
+  /** Opcional: el checkout ya no lo pide. */
+  guests: number | null;
   deliveryInstructions: string | null;
   deliveryDate: string;
   deliverySlotId: string;
