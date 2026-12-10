@@ -1,7 +1,7 @@
 # Plan: Usuarios, invitaciones por correo y catálogo con aprobación en Production
 
 Estado: **propuesta para revisión**. No se ha ejecutado nada en Production.
-Avance: **A2 hecho** (solo local, ver 0.5).
+Avance: **A2 hecho** (solo local, ver 0.5) · **Fase B hecha** (respaldo verificado y ensayo sobre copia, ver 0.6).
 Diagnóstico tomado el 2026-12-09 con consultas de solo lectura.
 
 ---
@@ -72,6 +72,26 @@ ad71560  Tienda: quitar leyenda NomiTech                       ← quitar-leyend
 - Huellas de productos (4, con sus precios), pedidos, líneas, pagos y perfiles fiscales: **idénticas** antes y después. Solo crece la auditoría, que registra cada cambio.
 - Pruebas: SQL «OK: módulo Usuarios» y «OK: catálogo con aprobación»; `npm test` 96/96, con 2 pruebas nuevas que exigen transacción en las migraciones y reglas de seguridad en las reversas; `tsc` limpio.
 
+
+### 0.6 Resultado de la fase B (2026-12-09)
+
+- **B1, línea base** (solo lectura): huellas idénticas a las de la mañana. Guardados también los conteos de 41 tablas y los privilegios de `anon`/`authenticated` sobre 33 tablas y 71 funciones.
+- **B2, respaldo** en `C:\Users\Nomi\vp-backups\2026-12-09_2309\` (675 KB, fuera del repositorio):
+  - `roles.sql`, `schema.sql`, `data.sql` (70 tablas: `auth`, `private`, `public` y metadatos de `storage`), `auth-data.sql` y `migrations-history.sql`.
+  - Con `SHA256SUMS.txt` y `RESTAURAR.txt`, que da el procedimiento de restauración.
+- **B3, verificación**: restaurado en una pila Supabase local desechable (puertos 553xx), con **0 diferencias** frente a Production en las 12 huellas, los conteos de las 41 tablas, los privilegios de las 33 tablas y el `EXECUTE` de las 71 funciones.
+- **Hallazgo de B3**: restaurar `schema.sql` en un proyecto nuevo **otorga de más**: `ALL` sobre tablas y `EXECUTE` sobre funciones a `anon`/`authenticated`, por los privilegios predeterminados del proyecto nuevo, que pg_dump no revoca. Se corrige cargando `pre-restore.sql` (guardado junto al respaldo) antes de `schema.sql`. **Production no tiene este problema**: sus privilegios coinciden con la base local.
+- **B4, ensayo sobre la copia fiel**:
+  - `db push` aplicó solo `2100` y `2200`, en unos 3,5 s en total.
+  - Verificación posterior exactamente como se esperaba (sección 3).
+  - Huellas de negocio idénticas; suites SQL «OK».
+  - Privilegios tras migrar iguales a los de la base local migrada (34 tablas, 94 funciones).
+  - Después, las dos reversas devolvieron la copia a un estado **idéntico a Production**: huellas, conteos (salvo la auditoría, que crece) y privilegios.
+  - La pila desechable se eliminó.
+- **Correcciones al plan que salieron del ensayo**:
+  - En el CLI 3.5, `db push` apunta a la base **local** si no se indica `--remote`. La fase C usa ahora `--remote=mxszfrqowcvfjxiqrrrv` (ya no hace falta enlazar el worktree).
+  - Contra una base remota, el CLI exige confirmación explícita (`--yes`), que se usará solo con tu autorización de C3.
+- **Observación ajena a estas migraciones**: en Production, `agua-natural-1-5-litros` está activo pero **no aparece en la tienda**, porque su configuración fiscal no está completa (`product_tax_ready = false`). Lo mismo antes y después de migrar.
 ---
 
 ## 1. Fases y orden exacto
@@ -91,25 +111,25 @@ Leyenda: 🧑 = lo haces tú · 🤖 = lo hago yo con tu autorización · 🔒 =
 
 | # | Quién | Acción |
 |---|---|---|
-| B1 | 🤖 | Línea base, de solo lectura: guardar el resultado de `prod-baseline.sql` (sección 3) con huellas MD5 de pedidos, líneas, pagos, productos y configuración fiscal. |
-| B2 | 🤖 | Respaldo con el CLI de Supabase (solo lee). Los archivos se guardan **fuera del repositorio**, en `C:\Users\Nomi\vp-backups\2026-12-XX\`, porque contienen datos de clientes. |
-| B3 | 🤖 | **Verificar el respaldo**: restaurarlo en un Postgres local desechable y comparar conteos y huellas con B1. Deben coincidir. |
-| B4 | 🤖 | **Ensayo general** sobre esa copia restaurada: aplicar `2100` y `2200`, correr `supabase/tests/users_module.sql` y `catalog_review.sql`, y repetir la reversa de `supabase/rollbacks/`, que ya se ensayó en local, ahora con datos reales. |
+| B1 | ✅ | **Hecho.** Línea base, de solo lectura: guardar el resultado de `prod-baseline.sql` (sección 3) con huellas MD5 de pedidos, líneas, pagos, productos y configuración fiscal. |
+| B2 | ✅ | **Hecho.** Respaldo con el CLI de Supabase (solo lee). Los archivos se guardan **fuera del repositorio**, en `C:\Users\Nomi\vp-backups\2026-12-XX\`, porque contienen datos de clientes. |
+| B3 | ✅ | **Hecho.** **Verificar el respaldo**: restaurarlo en un Postgres local desechable y comparar conteos y huellas con B1. Deben coincidir. |
+| B4 | ✅ | **Hecho.** **Ensayo general** sobre esa copia restaurada: aplicar `2100` y `2200`, correr `supabase/tests/users_module.sql` y `catalog_review.sql`, y repetir la reversa de `supabase/rollbacks/`, que ya se ensayó en local, ahora con datos reales. |
 | B5 | 🧑 | Opcional pero recomendado: en Supabase → Database → Backups, confirma que existe el respaldo diario automático de hoy. Según el plan puede no estar disponible para descarga; el de B2 no depende de eso. |
 
-Comandos de B2, desde `C:\Users\Nomi\vacation-pantry`, que ya está enlazado al proyecto:
+Comandos usados en B2, desde `C:\Users\Nomi\vacation-pantry`, que ya está enlazado al proyecto (el CLI usa un rol de acceso temporal; no pide contraseña):
 
 ```powershell
 $dir = "C:\Users\Nomi\vp-backups\$(Get-Date -Format yyyy-MM-dd_HHmm)"; New-Item -ItemType Directory -Force $dir
-npx supabase db dump --linked --role-only -f "$dir\roles.sql"
-npx supabase db dump --linked -f "$dir\schema.sql"
-npx supabase db dump --linked --data-only --use-copy -f "$dir\data.sql"
-npx supabase db dump --linked --data-only --use-copy -s auth -f "$dir\auth-data.sql"
-npx supabase db dump --linked --data-only --use-copy -s supabase_migrations -f "$dir\migrations-history.sql"
+npx supabase db dump --remote --role-only -f "$dir\roles.sql"
+npx supabase db dump --remote -f "$dir\schema.sql"
+npx supabase db dump --remote --data-only --use-copy -f "$dir\data.sql"
+npx supabase db dump --remote --data-only --use-copy -s auth -f "$dir\auth-data.sql"
+npx supabase db dump --remote --data-only --use-copy -s supabase_migrations -f "$dir\migrations-history.sql"
 Get-FileHash "$dir\*.sql" -Algorithm SHA256 | Format-Table -AutoSize | Out-File "$dir\SHA256.txt"
 ```
 
-Las fotografías del bucket `catalog` no se respaldan aquí: las migraciones no tocan Storage.
+Las fotografías del bucket `catalog` no se respaldan aquí: las migraciones no tocan Storage. Para restaurar, seguir `RESTAURAR.txt`: **`pre-restore.sql` siempre antes de `schema.sql`**.
 
 ### Fase C: migraciones en Production (🔒 requiere tu autorización explícita)
 
@@ -117,9 +137,9 @@ Ventana sugerida: hora de poca actividad, sin pedidos en proceso de pago y sin c
 
 | # | Quién | Acción |
 |---|---|---|
-| C1 | 🤖 | Enlazar el worktree, que es lo único que se escribe en local: `npx supabase link --project-ref mxszfrqowcvfjxiqrrrv` en `C:\Users\Nomi\vacation-pantry-usuarios`. |
-| C2 | 🤖 | Simulación: `npx supabase db push --dry-run`. Debe listar **solo** `20261210002100` y `20261210002200`. Si lista otra cosa, se detiene todo. |
-| C3 | 🤖 🔒 | Aplicar: `npx supabase db push`. Cada archivo corre en su propia transacción: si algo falla, ese archivo no deja cambios. |
+| C1 | 🤖 | Repetir B1 (línea base) justo antes de migrar y comparar con la del respaldo. Si cambió algo, por ejemplo un pedido nuevo, valorar un respaldo nuevo de `data.sql`. |
+| C2 | 🤖 | Simulación, desde `C:\Users\Nomi\vacation-pantry-usuarios`: `npx supabase db push --remote=mxszfrqowcvfjxiqrrrv --dry-run`. Debe listar **solo** `20261210002100` y `20261210002200`. Si lista otra cosa, se detiene todo. |
+| C3 | 🤖 🔒 | Aplicar: `npx supabase db push --remote=mxszfrqowcvfjxiqrrrv --yes`. El CLI exige `--yes` para confirmar; se usa solo con tu autorización. Cada archivo corre en su propia transacción: si algo falla, ese archivo no deja cambios. |
 | C4 | 🤖 | Verificar: `npx supabase migration list --remote` (ambas aplicadas) y el script de verificación posterior (sección 3). Las huellas de pedidos, pagos, precios y configuración fiscal deben ser **idénticas** a B1. |
 
 ### Fase D: código (🔒 requiere tu autorización explícita)
@@ -278,14 +298,14 @@ select json_build_object(
 | Problema tras C3, **antes** de promover | Opción 1, preferida: corregir con una migración nueva. Opción 2, solo con tu autorización: ejecutar en Supabase → SQL Editor primero `supabase/rollbacks/20261210002200_catalog_review.down.sql` y después `supabase/rollbacks/20261210002100_users_module.down.sql`, ensayados en local y en B4. Cada uno es una transacción, se niega si perdería datos y borra su fila de `supabase_migrations.schema_migrations`. Antes de la `2100` hay que quitar los roles Encargado u Operador a las cuentas que los tengan. |
 | Problema **después** de promover (código) | Vercel → Deployments → el despliegue anotado en A1 → **Instant Rollback** o Promote. El código anterior funciona con la base nueva (salvo crear productos: hallazgo 2), así que la base **no** se revierte por esto. |
 | Correo no funciona | No bloquea nada: el Owner copia el enlace. Revisar las variables de Vercel y la contraseña de aplicación. Para apagar el envío: `INVITE_EMAIL_ENABLED` distinto de `true` y volver a desplegar. |
-| Se perdieron o dañaron datos (muy improbable: las migraciones no borran ni actualizan filas de negocio) | Comparar con la línea base para saber qué cambió. Restaurar **solo** las filas afectadas desde `data.sql` (B2), con tu autorización. Restaurar el respaldo completo encima de Production sería el último recurso: pierde todo lo ocurrido después de B2. |
+| Se perdieron o dañaron datos (muy improbable: las migraciones no borran ni actualizan filas de negocio) | Comparar con la línea base para saber qué cambió. Restaurar **solo** las filas afectadas desde `data.sql` (B2), con tu autorización; para extraerlas, restaurar primero el respaldo en una pila local siguiendo `RESTAURAR.txt`. Restaurar el respaldo completo encima de Production sería el último recurso: pierde todo lo ocurrido después de B2. |
 
 ---
 
 ## 6. Autorizaciones necesarias, por separado
 
 1. ~~**A2**~~: hecho.
-2. **B2–B4**: respaldo (lee Production, guarda datos personales en tu disco) y ensayo sobre copia local.
+2. ~~**B2–B4**~~: hecho.
 3. **C3**: aplicar las migraciones en Production.
 4. **D1**: subir `modulo-usuarios` a GitHub.
 5. **D3**: promover en Vercel (tú).
