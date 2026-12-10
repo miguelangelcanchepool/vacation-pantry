@@ -135,7 +135,7 @@ describe("Usuarios: controles en la base y el servidor", () => {
   });
 
   it("el enlace viaja en el fragmento (#) y la página de acceso es pública", () => {
-    assert.match(read("src/services/admin/remote/users.ts"), /\/admin\/acceso#\$\{token\}/);
+    assert.match(read("src/services/admin/remote/users.ts"), /\$\{resolvePublicAppUrl\(\)\}\/\$\{safeLocale\}\/admin\/acceso#\$\{token\}/);
     assert.match(read("src/proxy.ts"), /PUBLIC_ADMIN_PATHS = new Set\(\["login", "acceso"\]\)/);
   });
 });
