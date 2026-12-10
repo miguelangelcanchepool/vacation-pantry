@@ -18,7 +18,7 @@
  * Si el envío falla o está apagado, el Owner copia el enlace a mano.
  */
 import { routing } from "@/i18n/routing";
-import { siteUrl } from "@/lib/checkout/server";
+import { resolvePublicAppUrl } from "@/lib/public-app-url";
 import {
   CONFIGURABLE_ADMIN_PERMISSIONS,
   isAdminRole,
@@ -80,10 +80,10 @@ async function deliverLink(
   return outcome.status;
 }
 
-/** URL pública del enlace. El token va en el fragmento (#): no llega a registros ni a Referer. */
+/** URL pública del enlace (dominio configurado, nunca el host de la solicitud). El token va en el fragmento (#): no llega a registros ni a Referer. */
 function accessUrl(token: string, locale: string): string {
   const safeLocale = (routing.locales as readonly string[]).includes(locale) ? locale : routing.defaultLocale;
-  return `${siteUrl()}/${safeLocale}/admin/acceso#${token}`;
+  return `${resolvePublicAppUrl()}/${safeLocale}/admin/acceso#${token}`;
 }
 
 /** Destino de una acción: existe, no es Owner ni el propio actor. */
