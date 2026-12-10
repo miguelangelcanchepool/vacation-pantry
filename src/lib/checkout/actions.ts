@@ -1,6 +1,8 @@
 "use server";
 
+import { after } from "next/server";
 import { isDemoTaxProfileCode } from "@/lib/catalog/csv";
+import { sendOrderConfirmationEmail } from "@/lib/email/order-confirmation-email";
 import { isProductionDeployment } from "@/lib/env/deployment";
 import { getMercadoPago } from "@/lib/payments/mercadopago";
 import { getCustomerOrder } from "@/lib/orders/customer";
@@ -36,6 +38,8 @@ type CreatedOrder = {
   payment_id: string;
   payment_idempotency_key: string;
   payment_due_at: string | null;
+  /** false cuando la llave de idempotencia ya tenía pedido (reintento). */
+  created?: boolean;
 };
 
 /** Crea la preferencia de Mercado Pago y guarda su id en el pago (V2 8.3). */
@@ -129,6 +133,12 @@ export async function placeOrder(raw: unknown): Promise<PlaceOrderResult> {
 
   const order = data as CreatedOrder;
   const path = trackingPath(input.locale, order.order_number, input.accessToken);
+  // Correo de confirmación: solo si la base acaba de crear el pedido (un
+  // reintento con la misma llave recibe created = false). Se envía después de
+  // responder y no puede afectar al pedido: la función nunca lanza.
+  if (order.created === true) {
+    after(() => sendOrderConfirmationEmail({ orderNumber: order.order_number, accessToken: input.accessToken, locale: input.locale }));
+  }
   let redirectUrl: string | null = null;
   if (input.paymentMethod === "mercadopago") {
     try {
