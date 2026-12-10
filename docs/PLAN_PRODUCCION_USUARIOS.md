@@ -1,7 +1,7 @@
 # Plan: Usuarios, invitaciones por correo y catálogo con aprobación en Production
 
 Estado: **propuesta para revisión**. No se ha ejecutado nada en Production.
-Avance: **A2 hecho** (solo local, ver 0.5) · **Fase B hecha** (respaldo verificado y ensayo sobre copia, ver 0.6).
+Avance: **A2 hecho** (solo local, ver 0.5) · **Fase B hecha** (respaldo verificado y ensayo sobre copia, ver 0.6) · **Fase C hecha: `2100` y `2200` aplicadas en Production** (ver 0.7). **Pendiente: fase D.** Hasta promover el código, no crear productos desde el portal.
 Diagnóstico tomado el 2026-12-09 con consultas de solo lectura.
 
 ---
@@ -92,6 +92,21 @@ ad71560  Tienda: quitar leyenda NomiTech                       ← quitar-leyend
   - En el CLI 3.5, `db push` apunta a la base **local** si no se indica `--remote`. La fase C usa ahora `--remote=mxszfrqowcvfjxiqrrrv` (ya no hace falta enlazar el worktree).
   - Contra una base remota, el CLI exige confirmación explícita (`--yes`), que se usará solo con tu autorización de C3.
 - **Observación ajena a estas migraciones**: en Production, `agua-natural-1-5-litros` está activo pero **no aparece en la tienda**, porque su configuración fiscal no está completa (`product_tax_ready = false`). Lo mismo antes y después de migrar.
+
+### 0.7 Resultado de la fase C (Production, 2026-12-09)
+
+- **Antes**: los 13 archivos del respaldo pasaron la verificación SHA-256, y la línea base de Production seguía idéntica a la de B1, sin cambios desde el respaldo.
+- **Una migración por paso**: `db push` aplica todas las pendientes juntas. Para separarlas se usaron dos carpetas temporales con copias idénticas (SHA-256) de las migraciones del commit `66dfdb6`: `push-2100` (hasta 2100) y `push-2200` (hasta 2200). Con cada una: `npx supabase db push --workdir <carpeta> --remote=mxszfrqowcvfjxiqrrrv --dry-run`, que listó solo la migración del paso, y después lo mismo con `--yes`.
+- **Tras `2100`**:
+  - Última migración `20261210002100`; 4 roles (Encargado con 7 permisos, Operador con 5).
+  - 10 funciones nuevas, que `anon` no puede ejecutar; `store_access_link_claim` está vedada a `authenticated` y `access_links` está vacía.
+  - El Owner sigue activo y con MFA; 1 cuenta.
+  - Huellas de negocio idénticas a B1.
+- **Tras `2200`**:
+  - Verificación posterior exactamente como se esperaba: Administrador sin `prices.write`, Owner con `catalog.publish`, 4 productos `published` (3 activos), `access_links` = 0, Owner activo.
+  - Los 4 productos, uno por uno contra el respaldo: mismos precio, precio de comparación, activo, disponibilidad y perfil fiscal. `published_at` queda vacío en los existentes, que se publicaron antes del flujo nuevo.
+  - Huellas de negocio idénticas a B1.
+  - Conteos: solo cambiaron `roles` (2→4), `permissions` (23→24), `role_permissions` (45→57), `access_links` (nueva, 0), `schema_migrations` (20→22) y `audit_log` (+17, el registro de esos cambios). **Sin cambios** en cuentas, pedidos, historial, pagos, clientes ni configuración fiscal.
 ---
 
 ## 1. Fases y orden exacto
@@ -137,10 +152,10 @@ Ventana sugerida: hora de poca actividad, sin pedidos en proceso de pago y sin c
 
 | # | Quién | Acción |
 |---|---|---|
-| C1 | 🤖 | Repetir B1 (línea base) justo antes de migrar y comparar con la del respaldo. Si cambió algo, por ejemplo un pedido nuevo, valorar un respaldo nuevo de `data.sql`. |
-| C2 | 🤖 | Simulación, desde `C:\Users\Nomi\vacation-pantry-usuarios`: `npx supabase db push --remote=mxszfrqowcvfjxiqrrrv --dry-run`. Debe listar **solo** `20261210002100` y `20261210002200`. Si lista otra cosa, se detiene todo. |
-| C3 | 🤖 🔒 | Aplicar: `npx supabase db push --remote=mxszfrqowcvfjxiqrrrv --yes`. El CLI exige `--yes` para confirmar; se usa solo con tu autorización. Cada archivo corre en su propia transacción: si algo falla, ese archivo no deja cambios. |
-| C4 | 🤖 | Verificar: `npx supabase migration list --remote` (ambas aplicadas) y el script de verificación posterior (sección 3). Las huellas de pedidos, pagos, precios y configuración fiscal deben ser **idénticas** a B1. |
+| C1 | ✅ | **Hecho.** Repetir B1 (línea base) justo antes de migrar y comparar con la del respaldo. Si cambió algo, por ejemplo un pedido nuevo, valorar un respaldo nuevo de `data.sql`. |
+| C2 | ✅ | **Hecho, por migración (ver 0.7).** Simulación, desde `C:\Users\Nomi\vacation-pantry-usuarios`: `npx supabase db push --remote=mxszfrqowcvfjxiqrrrv --dry-run`. Debe listar **solo** `20261210002100` y `20261210002200`. Si lista otra cosa, se detiene todo. |
+| C3 | ✅ | **Hecho, por migración.** Aplicar: `npx supabase db push --remote=mxszfrqowcvfjxiqrrrv --yes`. El CLI exige `--yes` para confirmar; se usa solo con tu autorización. Cada archivo corre en su propia transacción: si algo falla, ese archivo no deja cambios. |
+| C4 | ✅ | **Hecho.** Verificar: `npx supabase migration list --remote` (ambas aplicadas) y el script de verificación posterior (sección 3). Las huellas de pedidos, pagos, precios y configuración fiscal deben ser **idénticas** a B1. |
 
 ### Fase D: código (🔒 requiere tu autorización explícita)
 
@@ -306,7 +321,7 @@ select json_build_object(
 
 1. ~~**A2**~~: hecho.
 2. ~~**B2–B4**~~: hecho.
-3. **C3**: aplicar las migraciones en Production.
+3. ~~**C3**~~: hecho.
 4. **D1**: subir `modulo-usuarios` a GitHub.
 5. **D3**: promover en Vercel (tú).
 6. **E**: crear cuentas de prueba con correos `+alias` y un producto de prueba en Production.
