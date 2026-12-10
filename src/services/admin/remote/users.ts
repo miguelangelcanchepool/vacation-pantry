@@ -12,6 +12,10 @@
  *    al Owner que actuó.
  *
  * Todo con la sesión del Owner (RLS). La llave secreta no se usa aquí.
+ *
+ * Correo (opcional): con SMTP configurado, el enlace se envía al empleado y
+ * el resultado (enviado o código de error, sin contenido) queda en la base.
+ * Si el envío falla o está apagado, el Owner copia el enlace a mano.
  */
 import { routing } from "@/i18n/routing";
 import { siteUrl } from "@/lib/checkout/server";
@@ -27,6 +31,8 @@ import { checkUserAction, type RuleCode } from "@/lib/business-rules";
 import type { AccessLink, AdminUser, IssuedAccessLink, ServiceResult } from "../types";
 import { dbFailure, ok, remoteContext, rpcFailure, type RemoteContext } from "./guard";
 import type { Row } from "./order-mappers";
+import { sendAccessLinkEmail, type EmailOutcome } from "@/lib/email/access-link-email";
+import { EMAIL_ROLE_LABELS } from "@/lib/email/access-link-message";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
@@ -38,6 +44,40 @@ function roleOf(row: Row): AdminRole | null {
   const roles = (row.user_roles as Row[] | Row | null) ?? [];
   const code = (Array.isArray(roles) ? roles[0] : roles)?.role_code;
   return isAdminRole(code) ? code : null;
+}
+
+/** Idioma del correo: el elegido por el Owner o el del portal. */
+function emailLocale(value: string | undefined, fallback: string): "es" | "en" {
+  const locale = value ?? fallback;
+  return locale === "en" ? "en" : "es";
+}
+
+/**
+ * Envía el enlace recién emitido y registra el resultado (sin contenido).
+ * Nunca falla la acción: el enlace ya es válido y el Owner puede copiarlo.
+ */
+async function deliverLink(
+  context: Manager,
+  link: { id: string; url: string; expiresAt: string; kind: "invitation" | "reset" },
+  recipient: { email: string; fullName: string; role: AdminRole | null; locale: "es" | "en" },
+): Promise<IssuedAccessLink["emailStatus"]> {
+  const outcome: EmailOutcome = await sendAccessLinkEmail({
+    to: recipient.email,
+    fullName: recipient.fullName,
+    url: link.url,
+    expiresAt: link.expiresAt,
+    kind: link.kind,
+    roleLabel: recipient.role && recipient.role !== "owner" ? EMAIL_ROLE_LABELS[recipient.locale][recipient.role] : null,
+    locale: recipient.locale,
+  });
+  if (outcome.status === "disabled") return "disabled";
+  const { error } = await context.supabase.rpc("admin_record_link_email", {
+    p_link_id: link.id,
+    p_sent: outcome.status === "sent",
+    p_error: outcome.status === "failed" ? outcome.error : null,
+  });
+  if (error) console.error("[users] no se pudo registrar el envío", { code: error.code ?? null });
+  return outcome.status;
 }
 
 /** URL pública del enlace. El token va en el fragmento (#): no llega a registros ni a Referer. */
@@ -92,7 +132,7 @@ export async function listAccessLinksRemote(): Promise<ServiceResult<AccessLink[
   if (!context.ok) return context.failure;
   const { data, error } = await context.supabase
     .from("access_links")
-    .select("id, kind, email, full_name, role_code, user_id, expires_at, used_at, revoked_at, created_at")
+    .select("id, kind, email, full_name, role_code, user_id, expires_at, used_at, revoked_at, created_at, emailed_at, email_error")
     .order("created_at", { ascending: false })
     .limit(50);
   if (error) return dbFailure(error, "listAccessLinks");
@@ -107,12 +147,19 @@ export async function listAccessLinksRemote(): Promise<ServiceResult<AccessLink[
       userId: (row.user_id as string | null) ?? null,
       expiresAt: String(row.expires_at),
       createdAt: String(row.created_at),
+      emailStatus: row.emailed_at ? "sent" : row.email_error ? "failed" : "disabled",
       status: row.used_at ? "used" : row.revoked_at ? "revoked" : Date.parse(String(row.expires_at)) <= now ? "expired" : "pending",
     })),
   );
 }
 
-export async function inviteUserRemote(input: { fullName: string; email: string; role: string; locale: string }): Promise<ServiceResult<IssuedAccessLink>> {
+export async function inviteUserRemote(input: {
+  fullName: string;
+  email: string;
+  role: string;
+  locale: string;
+  emailLocale?: string;
+}): Promise<ServiceResult<IssuedAccessLink>> {
   const context = await remoteContext("users.manage");
   if (!context.ok) return context.failure;
   if (!isAssignableRole(input.role)) return { ok: false, code: input.role === "owner" ? "ownerRoleLocked" : "roleNotAssignable" };
@@ -124,11 +171,18 @@ export async function inviteUserRemote(input: { fullName: string; email: string;
 
   const { data, error } = await context.supabase.rpc("admin_invite_user", { p_full_name: fullName, p_email: email, p_role: input.role });
   if (error) return rpcFailure(error, "admin_invite_user");
-  const issued = data as { token: string; expires_at: string };
-  return ok({ url: accessUrl(issued.token, input.locale), expiresAt: issued.expires_at, email, kind: "invitation" });
+  const issued = data as { id: string; token: string; expires_at: string };
+  const lang = emailLocale(input.emailLocale, input.locale);
+  const url = accessUrl(issued.token, lang);
+  const sent = await deliverLink(
+    context,
+    { id: issued.id, url, expiresAt: issued.expires_at, kind: "invitation" },
+    { email, fullName, role: input.role, locale: lang },
+  );
+  return ok({ url, expiresAt: issued.expires_at, email, kind: "invitation", emailStatus: sent });
 }
 
-export async function resetUserAccessRemote(userId: string, locale: string): Promise<ServiceResult<IssuedAccessLink>> {
+export async function resetUserAccessRemote(userId: string, locale: string, emailLocaleChoice?: string): Promise<ServiceResult<IssuedAccessLink>> {
   const context = await remoteContext("users.manage");
   if (!context.ok) return context.failure;
   const target = await manageableTarget(context, userId, "reset_access");
@@ -136,9 +190,19 @@ export async function resetUserAccessRemote(userId: string, locale: string): Pro
   if (!target.isActive) return { ok: false, code: "userInactive" };
   const { data, error } = await context.supabase.rpc("admin_reset_user_access", { p_user_id: userId });
   if (error) return rpcFailure(error, "admin_reset_user_access");
-  const issued = data as { token: string; expires_at: string };
-  const email = await context.supabase.from("admin_users").select("email").eq("id", userId).maybeSingle();
-  return ok({ url: accessUrl(issued.token, locale), expiresAt: issued.expires_at, email: String(email.data?.email ?? ""), kind: "reset" });
+  const issued = data as { id: string; token: string; expires_at: string };
+  const profile = await context.supabase.from("admin_users").select("email, full_name").eq("id", userId).maybeSingle();
+  const email = String(profile.data?.email ?? "");
+  const lang = emailLocale(emailLocaleChoice, locale);
+  const url = accessUrl(issued.token, lang);
+  const sent = email
+    ? await deliverLink(
+        context,
+        { id: issued.id, url, expiresAt: issued.expires_at, kind: "reset" },
+        { email, fullName: String(profile.data?.full_name ?? ""), role: null, locale: lang },
+      )
+    : "failed";
+  return ok({ url, expiresAt: issued.expires_at, email, kind: "reset", emailStatus: sent });
 }
 
 export async function revokeAccessLinkRemote(linkId: string): Promise<ServiceResult> {

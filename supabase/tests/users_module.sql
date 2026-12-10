@@ -183,17 +183,47 @@ select pg_temp.check((public.store_access_link_lookup((select token from t_token
 select pg_temp.expect_error($$select public.store_access_link_lookup('no-es-un-token')$$, 'link_invalid');
 reset role;
 
--- El servidor crea la cuenta en Auth y luego consume el enlace.
+-- Una sola invitación abierta por correo (índice), aunque se intente directo.
+select pg_temp.expect_error($$insert into public.access_links (kind, token_hash, email, full_name, role_code, expires_at, created_by)
+  values ('invitation', repeat('b', 64), 'nueva.persona@example.com', 'X', 'operator', now() + interval '1 day', '00000000-0000-4000-8000-0000000000a1')$$, 'access_links_one_open_invitation');
+
+-- Registro del envío por correo: solo el Owner y sin contenido.
+select pg_temp.login('00000000-0000-4000-8000-0000000000b1', 'aal2');
+set local role authenticated;
+select pg_temp.expect_error(format('select public.admin_record_link_email(%L, true)', (select id from public.access_links where email = 'nueva.persona@example.com' limit 1)), 'permission_denied');
+reset role;
+select pg_temp.login('00000000-0000-4000-8000-0000000000a1', 'aal2');
+set local role authenticated;
+select public.admin_record_link_email((select id from public.access_links where email = 'nueva.persona@example.com'), true);
+select public.admin_record_link_email((select id from public.access_links where email = 'otra@example.com' and revoked_at is null), false, 'auth_failed');
+select pg_temp.expect_error(format('select public.admin_record_link_email(%L, false, %L)', (select id from public.access_links where email = 'otra@example.com' and revoked_at is null), 'Texto <libre>'), 'invalid_value');
+reset role;
+select pg_temp.check((select emailed_at is not null and email_error is null from public.access_links where email = 'nueva.persona@example.com'), 'envío registrado');
+select pg_temp.check((select emailed_at is null and email_error = 'auth_failed' from public.access_links where email = 'otra@example.com' and revoked_at is null), 'error de envío registrado');
+
+-- Paso 1: claim marca el enlace como usado; paso 2: attach asocia la cuenta.
 insert into auth.users (id, email) values ('00000000-0000-4000-8000-0000000000e1', 'nueva.persona@example.com');
 insert into auth.users (id, email) values ('00000000-0000-4000-8000-0000000000e2', 'intrusa@example.com');
 select pg_temp.as_service();
 set local role service_role;
--- No se puede ligar a una cuenta con otro correo.
-select pg_temp.expect_error(format('select public.store_access_link_consume(%L, %L)', (select token from t_tokens where name = 'inv'), '00000000-0000-4000-8000-0000000000e2'), 'link_invalid');
-select public.store_access_link_consume((select token from t_tokens where name = 'inv'), '00000000-0000-4000-8000-0000000000e1');
+insert into t_tokens select 'inv_link', public.store_access_link_claim((select token from t_tokens where name = 'inv')) ->> 'link_id';
 -- Segundo uso: rechazado.
-select pg_temp.expect_error(format('select public.store_access_link_consume(%L, %L)', (select token from t_tokens where name = 'inv'), '00000000-0000-4000-8000-0000000000e1'), 'link_invalid');
+select pg_temp.expect_error(format('select public.store_access_link_claim(%L)', (select token from t_tokens where name = 'inv')), 'link_invalid');
+select pg_temp.expect_error(format('select public.store_access_link_lookup(%L)', (select token from t_tokens where name = 'inv')), 'link_invalid');
+-- No se puede asociar a una cuenta con otro correo.
+select pg_temp.expect_error(format('select public.store_access_link_attach(%L, %L)', (select token from t_tokens where name = 'inv_link'), '00000000-0000-4000-8000-0000000000e2'), 'link_invalid');
+select public.store_access_link_attach((select token from t_tokens where name = 'inv_link')::uuid, '00000000-0000-4000-8000-0000000000e1');
+-- Repetir con la misma cuenta no hace nada; con otra, se rechaza.
+select public.store_access_link_attach((select token from t_tokens where name = 'inv_link')::uuid, '00000000-0000-4000-8000-0000000000e1');
+select pg_temp.expect_error(format('select public.store_access_link_attach(%L, %L)', (select token from t_tokens where name = 'inv_link'), '00000000-0000-4000-8000-0000000000e2'), 'link_invalid');
+-- Las funciones del servidor no son del Owner ni de nadie con sesión.
 reset role;
+select pg_temp.login('00000000-0000-4000-8000-0000000000a1', 'aal2');
+set local role authenticated;
+select pg_temp.expect_error(format('select public.store_access_link_claim(%L)', repeat('c', 64)), 'permission denied');
+select pg_temp.expect_error(format('select public.store_access_link_attach(%L, %L)', gen_random_uuid(), gen_random_uuid()), 'permission denied');
+reset role;
+select pg_temp.check((select accepted_user_id from public.access_links where email = 'nueva.persona@example.com') = '00000000-0000-4000-8000-0000000000e1', 'enlace asociado a la cuenta creada');
 select pg_temp.check((select role_code from public.user_roles where user_id = '00000000-0000-4000-8000-0000000000e1') = 'operator', 'la cuenta invitada recibe el rol de la invitación');
 select pg_temp.check((select granted_by from public.user_roles where user_id = '00000000-0000-4000-8000-0000000000e1') = '00000000-0000-4000-8000-0000000000a1', 'el rol lo concedió el Owner que invitó');
 
@@ -239,13 +269,29 @@ insert into t_tokens select 'reset_b1', (public.admin_reset_user_access('0000000
 reset role;
 select pg_temp.as_service();
 set local role service_role;
-select pg_temp.check((public.store_access_link_consume((select token from t_tokens where name = 'reset_b1'))) ->> 'user_id' = '00000000-0000-4000-8000-0000000000b1', 'consumo del restablecimiento');
-select pg_temp.expect_error(format('select public.store_access_link_consume(%L)', (select token from t_tokens where name = 'reset_b1')), 'link_invalid');
+select pg_temp.check((public.store_access_link_claim((select token from t_tokens where name = 'reset_b1'))) ->> 'user_id' = '00000000-0000-4000-8000-0000000000b1', 'uso del restablecimiento');
+select pg_temp.expect_error(format('select public.store_access_link_claim(%L)', (select token from t_tokens where name = 'reset_b1')), 'link_invalid');
+-- Un restablecimiento no sirve para asociar cuentas.
+select pg_temp.expect_error(format('select public.store_access_link_attach(%L, %L)', (select id from public.access_links where kind = 'reset' and user_id = '00000000-0000-4000-8000-0000000000b1' and used_at is not null), '00000000-0000-4000-8000-0000000000b1'), 'link_invalid');
 reset role;
 select pg_temp.check(not exists (select 1 from auth.mfa_factors where user_id = '00000000-0000-4000-8000-0000000000b1'), 'MFA borrado');
 select pg_temp.check(not exists (select 1 from auth.sessions where user_id = '00000000-0000-4000-8000-0000000000b1'), 'sesiones cerradas al restablecer');
 
--- 9. Auditoría -----------------------------------------------------------------
+-- 9. Límite: 20 enlaces por hora por Owner -----------------------------------
+
+select pg_temp.login('00000000-0000-4000-8000-0000000000a2', 'aal2');
+set local role authenticated;
+do $$
+begin
+  for i in 1..20 loop
+    perform public.admin_invite_user('Lote ' || i, 'lote' || i || '@example.com', 'operator');
+  end loop;
+end;
+$$;
+select pg_temp.expect_error($$select public.admin_invite_user('Lote 21', 'lote21@example.com', 'operator')$$, 'rate_limited');
+reset role;
+
+-- 10. Auditoría ----------------------------------------------------------------
 
 select pg_temp.check(exists (
   select 1 from private.audit_log

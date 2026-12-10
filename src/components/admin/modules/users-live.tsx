@@ -110,8 +110,9 @@ function InviteDrawer({ onClose, onIssued }: { onClose: () => void; onIssued: (l
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
   const [role, setRole] = useState<string>("operator");
+  const [emailLocale, setEmailLocale] = useState<string>(locale);
   const submit = async () => {
-    const result = await action.run(() => usersService.inviteUser({ fullName: name, email, role, locale }));
+    const result = await action.run(() => usersService.inviteUser({ fullName: name, email, role, locale, emailLocale }));
     if (result.ok) onIssued(result.data);
   };
   return (
@@ -123,6 +124,10 @@ function InviteDrawer({ onClose, onIssued }: { onClose: () => void; onIssued: (l
         <TextField label={t("users.email")} type="email" required maxLength={254} value={email} onChange={(event) => setEmail(event.target.value)} />
         <SelectField label={t("users.colRole")} required value={role} onChange={(event) => setRole(event.target.value)} hint={t(`roles.${role}Description`)}>
           {ASSIGNABLE_ROLES.map((option) => <option key={option} value={option}>{t(`roles.${option}`)}</option>)}
+        </SelectField>
+        <SelectField label={t("users.emailLanguage")} value={emailLocale} onChange={(event) => setEmailLocale(event.target.value)}>
+          <option value="es">{t("users.emailLanguageEs")}</option>
+          <option value="en">{t("users.emailLanguageEn")}</option>
         </SelectField>
         <RuleError error={action.error} />
       </div>
@@ -147,6 +152,9 @@ function IssuedLinkDrawer({ link, onClose }: { link: IssuedAccessLink; onClose: 
     <Drawer open onClose={onClose} title={t(link.kind === "invitation" ? "users.linkReadyInvite" : "users.linkReadyReset")} closeLabel={t("common.close")}
       footer={<div className="flex gap-2"><Button icon="check" onClick={copy}>{copied ? t("users.copied") : t("users.copyLink")}</Button><Button variant="secondary" onClick={onClose}>{t("common.close")}</Button></div>}>
       <div className="space-y-5">
+        <Notice tone={link.emailStatus === "sent" ? "info" : "warning"}>
+          {link.emailStatus === "sent" ? t("users.emailSent", { email: link.email }) : t(link.emailStatus === "failed" ? "users.emailFailed" : "users.emailDisabled")}
+        </Notice>
         <p className="text-sm text-ocean-900/75">{t("users.linkFor", { email: link.email, date: formatDateTime(link.expiresAt, locale) })}</p>
         <TextField label={t("users.linkLabel")} value={link.url} readOnly onFocus={(event) => event.currentTarget.select()} />
         <Notice tone="warning">{t("users.linkWarning")}</Notice>
@@ -175,6 +183,12 @@ function AccessLinksCard() {
     { key: "kind", header: t("users.colLinkKind"), cell: (row) => t(row.kind === "invitation" ? "users.kindInvitation" : "users.kindReset") + (row.role ? ` · ${t(`roles.${row.role}`)}` : "") },
     { key: "status", header: t("users.colLinkStatus"), cell: (row) => <Badge tone={tone[row.status]}>{t(`users.linkStatus.${row.status}`)}</Badge> },
     { key: "expires", header: t("users.colExpires"), hideBelow: "md", cell: (row) => formatDateTime(row.expiresAt, locale) },
+    {
+      key: "email",
+      header: t("users.colEmail"),
+      hideBelow: "md",
+      cell: (row) => <Badge tone={row.emailStatus === "sent" ? "success" : row.emailStatus === "failed" ? "danger" : "neutral"}>{t(`users.emailStatus.${row.emailStatus}`)}</Badge>,
+    },
     {
       key: "revoke",
       header: t("users.colActions"),

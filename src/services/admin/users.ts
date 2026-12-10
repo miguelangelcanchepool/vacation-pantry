@@ -31,7 +31,13 @@ export async function listAccessLinks(): Promise<AccessLink[]> {
 }
 
 /** Invitación por enlace (Supabase). Devuelve la URL que el Owner envía. */
-export async function inviteUser(input: { fullName: string; email: string; role: string; locale: string }): Promise<ServiceResult<IssuedAccessLink>> {
+export async function inviteUser(input: {
+  fullName: string;
+  email: string;
+  role: string;
+  locale: string;
+  emailLocale?: string;
+}): Promise<ServiceResult<IssuedAccessLink>> {
   return isSupabaseMode() ? afterWrite(await inviteUserRemote(input)) : LIVE_ONLY;
 }
 

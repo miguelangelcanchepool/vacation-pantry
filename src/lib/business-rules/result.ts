@@ -50,6 +50,7 @@ export type RuleCode =
   | "linkInvalid"
   | "passwordWeak"
   | "passwordMismatch"
+  | "rateLimited"
   | "invalidValue"
   | "notPaymentDue"
   | "deliveryNotAssignable"

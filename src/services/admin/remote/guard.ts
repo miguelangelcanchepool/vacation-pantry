@@ -96,6 +96,7 @@ const DB_RULE_CODES: Record<string, RuleCode> = {
   permission_reserved: "permissionReserved",
   permission_required: "permissionRequired",
   invalid_value: "invalidValue",
+  rate_limited: "rateLimited",
 };
 
 /** Error de una función RPC: usa el código de la base si se conoce. */

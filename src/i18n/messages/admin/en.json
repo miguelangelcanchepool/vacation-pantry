@@ -341,7 +341,8 @@
     "permissionRequired": "That permission is required to use the portal.",
     "linkInvalid": "The link is invalid, already used, revoked or expired.",
     "passwordWeak": "The password must have at least 12 characters.",
-    "passwordMismatch": "Passwords do not match."
+    "passwordMismatch": "Passwords do not match.",
+    "rateLimited": "The limit of 20 links per hour was reached. Try again later."
   },
   "dashboard": {
     "netCollected": "Net collected (7 days)",
@@ -980,7 +981,15 @@
     "roleHint": "Only the Admin role is assigned from the portal.",
     "newEmployee": "New employee",
     "createLink": "Create invitation link",
-    "inviteNoteLive": "A single-use link that expires in 48 hours is generated. Send it yourself by WhatsApp or email. With it, the person sets a password and then sets up two-step verification (MFA).",
+    "inviteNoteLive": "A single-use link that expires in 48 hours is generated and, if email delivery is configured, sent to the given address. With it, the person sets a password and then sets up two-step verification (MFA).",
+    "emailLanguage": "Email language",
+    "emailLanguageEs": "Spanish",
+    "emailLanguageEn": "English",
+    "emailSent": "We sent the link to {email}. You can also copy it if needed.",
+    "emailFailed": "The email could not be sent. Copy the link and send it to that person yourself.",
+    "emailDisabled": "Email delivery is not configured. Copy the link and send it to that person yourself.",
+    "colEmail": "Email",
+    "emailStatus": { "sent": "Sent", "failed": "Failed", "disabled": "Manual" },
     "roleLabel": "Role for {name}",
     "colAccess": "Access",
     "resetAccess": "Reset access",

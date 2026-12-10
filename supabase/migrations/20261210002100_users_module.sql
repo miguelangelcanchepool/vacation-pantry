@@ -15,6 +15,11 @@
 --   R6. Desactivar corta el acceso de inmediato: has_permission() exige
 --       cuenta activa en cada consulta y se cierran sus sesiones.
 --   R7. No se borran usuarios ni historial. Todo queda en private.audit_log.
+--   R8. Una invitación abierta por correo y un restablecimiento abierto por
+--       usuario; máximo 20 enlaces por hora por Owner (protege el envío).
+--   R9. Aceptar una invitación: primero se marca el enlace como usado
+--       (claim) y después se asocia la cuenta creada (attach), para que un
+--       fallo intermedio no deje el enlace reutilizable.
 --
 -- No toca pedidos, pagos, catálogo ni checkout.
 -- ===========================================================================
@@ -197,6 +202,11 @@ create table public.access_links (
   revoked_by uuid references public.admin_users(id) on delete restrict,
   created_by uuid not null references public.admin_users(id) on delete restrict,
   created_at timestamptz not null default now(),
+  -- Cuenta creada al aceptar una invitación.
+  accepted_user_id uuid references public.admin_users(id) on delete restrict,
+  -- Envío por correo (sin contenido): hora del envío o código del error.
+  emailed_at timestamptz,
+  email_error text check (email_error is null or email_error ~ '^[a-z_]{1,40}$'),
   constraint access_links_kind_ck check (
     (kind = 'invitation' and role_code is not null and user_id is null)
     or (kind = 'reset' and user_id is not null)
@@ -206,12 +216,22 @@ create table public.access_links (
 
 create index access_links_email_idx on public.access_links (email, created_at desc);
 create index access_links_user_idx on public.access_links (user_id, created_at desc);
+create index access_links_creator_idx on public.access_links (created_by, created_at desc);
+
+-- R8: un enlace abierto por correo (invitación) y por usuario (restablecimiento).
+create unique index access_links_one_open_invitation
+  on public.access_links (email)
+  where kind = 'invitation' and used_at is null and revoked_at is null;
+create unique index access_links_one_open_reset
+  on public.access_links (user_id)
+  where kind = 'reset' and used_at is null and revoked_at is null;
 
 alter table public.access_links enable row level security;
 revoke all on public.access_links from anon, authenticated;
 -- Sin token_hash: el hash nunca sale por la API.
 grant select (id, kind, email, full_name, role_code, user_id, expires_at, used_at,
-              revoked_at, revoked_by, created_by, created_at)
+              revoked_at, revoked_by, created_by, created_at, accepted_user_id,
+              emailed_at, email_error)
   on public.access_links to authenticated;
 
 create policy access_links_read_managers
@@ -303,6 +323,22 @@ begin
 end;
 $$;
 
+-- R8: máximo 20 enlaces por hora por Owner.
+create or replace function private.assert_link_rate(p_actor uuid)
+returns void
+language plpgsql
+stable
+security definer
+set search_path = ''
+as $$
+begin
+  if (select count(*) from public.access_links
+      where created_by = p_actor and created_at > now() - interval '1 hour') >= 20 then
+    raise exception 'rate_limited' using errcode = 'P0001';
+  end if;
+end;
+$$;
+
 -- Token aleatorio de 256 bits (hex) y su hash SHA-256.
 create or replace function private.new_access_token()
 returns table (token text, token_hash text)
@@ -353,6 +389,8 @@ begin
     raise exception 'email_in_use' using errcode = '23505';
   end if;
 
+  perform private.assert_link_rate(v_actor);
+
   -- Una invitación vigente por correo: las anteriores se revocan.
   update public.access_links
   set revoked_at = now(), revoked_by = v_actor
@@ -386,6 +424,7 @@ begin
   if not v_user.is_active then
     raise exception 'user_inactive' using errcode = '42501';
   end if;
+  perform private.assert_link_rate(v_actor);
 
   update public.access_links
   set revoked_at = now(), revoked_by = v_actor
@@ -411,6 +450,28 @@ declare
 begin
   update public.access_links
   set revoked_at = now(), revoked_by = v_actor
+  where id = p_link_id and used_at is null and revoked_at is null;
+  if not found then
+    raise exception 'link_not_found' using errcode = 'P0002';
+  end if;
+end;
+$$;
+
+-- Resultado del envío por correo de un enlace (sin contenido del mensaje).
+create or replace function public.admin_record_link_email(p_link_id uuid, p_sent boolean, p_error text default null)
+returns void
+language plpgsql
+security definer
+set search_path = ''
+as $$
+begin
+  perform private.assert_users_manager();
+  if p_sent is null or (p_error is not null and p_error !~ '^[a-z_]{1,40}$') then
+    raise exception 'invalid_value' using errcode = '22023';
+  end if;
+  update public.access_links
+  set emailed_at = case when p_sent then now() else emailed_at end,
+      email_error = case when p_sent then null else coalesce(p_error, 'send_failed') end
   where id = p_link_id and used_at is null and revoked_at is null;
   if not found then
     raise exception 'link_not_found' using errcode = 'P0002';
@@ -559,11 +620,11 @@ begin
 end;
 $$;
 
--- Marca el enlace como usado (una sola vez) y aplica su efecto:
---   invitation: p_user_id es la cuenta recién creada en Auth con el mismo
---               correo; se crea su perfil con el rol de la invitación.
---   reset:      se borran sus factores MFA y se cierran sus sesiones.
-create or replace function public.store_access_link_consume(p_token text, p_user_id uuid default null)
+-- Paso 1 (R9): marca el enlace como usado, una sola vez, y devuelve sus datos.
+--   invitation: el servidor crea después la cuenta en Auth y llama a attach.
+--   reset:      aquí mismo se borran sus factores MFA y se cierran sus sesiones;
+--               el servidor cambia después la contraseña.
+create or replace function public.store_access_link_claim(p_token text)
 returns jsonb
 language plpgsql
 security definer
@@ -577,20 +638,57 @@ begin
 
   update public.access_links set used_at = now() where id = v_link.id;
 
-  if v_link.kind = 'invitation' then
-    if p_user_id is null or not exists (
-      select 1 from auth.users where id = p_user_id and lower(email) = lower(v_link.email::text)
-    ) or exists (select 1 from public.admin_users where id = p_user_id) then
-      raise exception 'link_invalid' using errcode = '22023';
-    end if;
-    insert into public.admin_users (id, full_name, email) values (p_user_id, v_link.full_name, v_link.email);
-    insert into public.user_roles (user_id, role_code, granted_by) values (p_user_id, v_link.role_code, v_link.created_by);
-    return jsonb_build_object('kind', v_link.kind, 'user_id', p_user_id);
+  if v_link.kind = 'reset' then
+    delete from auth.mfa_factors where user_id = v_link.user_id;
+    perform private.close_user_sessions(v_link.user_id);
   end if;
 
-  delete from auth.mfa_factors where user_id = v_link.user_id;
-  perform private.close_user_sessions(v_link.user_id);
-  return jsonb_build_object('kind', v_link.kind, 'user_id', v_link.user_id);
+  return jsonb_build_object(
+    'link_id', v_link.id,
+    'kind', v_link.kind,
+    'email', v_link.email,
+    'full_name', v_link.full_name,
+    'role_code', v_link.role_code,
+    'user_id', v_link.user_id
+  );
+end;
+$$;
+
+-- Paso 2 (R9), solo invitaciones: asocia la cuenta recién creada en Auth
+-- (mismo correo) y le da el rol de la invitación. Repetirlo con la misma
+-- cuenta no hace nada; con otra cuenta, o una hora después, se rechaza.
+create or replace function public.store_access_link_attach(p_link_id uuid, p_user_id uuid)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_link public.access_links;
+begin
+  perform private.set_actor_source('system');
+  select * into v_link from public.access_links where id = p_link_id for update;
+
+  if v_link.id is null or v_link.kind <> 'invitation' or v_link.used_at is null or v_link.revoked_at is not null then
+    raise exception 'link_invalid' using errcode = '22023';
+  end if;
+  if v_link.accepted_user_id is not null then
+    if v_link.accepted_user_id = p_user_id then
+      return jsonb_build_object('kind', v_link.kind, 'user_id', p_user_id);
+    end if;
+    raise exception 'link_invalid' using errcode = '22023';
+  end if;
+  if v_link.used_at < now() - interval '1 hour'
+     or p_user_id is null
+     or not exists (select 1 from auth.users where id = p_user_id and lower(email) = lower(v_link.email::text))
+     or exists (select 1 from public.admin_users where id = p_user_id) then
+    raise exception 'link_invalid' using errcode = '22023';
+  end if;
+
+  insert into public.admin_users (id, full_name, email) values (p_user_id, v_link.full_name, v_link.email);
+  insert into public.user_roles (user_id, role_code, granted_by) values (p_user_id, v_link.role_code, v_link.created_by);
+  update public.access_links set accepted_user_id = p_user_id where id = v_link.id;
+  return jsonb_build_object('kind', v_link.kind, 'user_id', p_user_id);
 end;
 $$;
 
@@ -609,6 +707,7 @@ revoke all on function private.assert_manageable_user(uuid, uuid) from public, a
 revoke all on function private.new_access_token() from public, anon, authenticated;
 revoke all on function private.close_user_sessions(uuid) from public, anon, authenticated, service_role;
 revoke all on function private.valid_access_link(text, boolean) from public, anon, authenticated;
+revoke all on function private.assert_link_rate(uuid) from public, anon, authenticated;
 
 revoke all on function public.admin_invite_user(text, text, text) from public, anon;
 revoke all on function public.admin_reset_user_access(uuid) from public, anon;
@@ -616,16 +715,20 @@ revoke all on function public.admin_revoke_access_link(uuid) from public, anon;
 revoke all on function public.admin_set_user_role(uuid, text) from public, anon;
 revoke all on function public.admin_set_user_active(uuid, boolean) from public, anon;
 revoke all on function public.admin_set_admin_permission(text, boolean) from public, anon;
+revoke all on function public.admin_record_link_email(uuid, boolean, text) from public, anon;
 grant execute on function public.admin_invite_user(text, text, text) to authenticated;
 grant execute on function public.admin_reset_user_access(uuid) to authenticated;
 grant execute on function public.admin_revoke_access_link(uuid) to authenticated;
 grant execute on function public.admin_set_user_role(uuid, text) to authenticated;
 grant execute on function public.admin_set_user_active(uuid, boolean) to authenticated;
 grant execute on function public.admin_set_admin_permission(text, boolean) to authenticated;
+grant execute on function public.admin_record_link_email(uuid, boolean, text) to authenticated;
 
 revoke all on function public.store_access_link_lookup(text) from public, anon, authenticated;
-revoke all on function public.store_access_link_consume(text, uuid) from public, anon, authenticated;
+revoke all on function public.store_access_link_claim(text) from public, anon, authenticated;
+revoke all on function public.store_access_link_attach(uuid, uuid) from public, anon, authenticated;
 grant execute on function public.store_access_link_lookup(text) to service_role;
-grant execute on function public.store_access_link_consume(text, uuid) to service_role;
+grant execute on function public.store_access_link_claim(text) to service_role;
+grant execute on function public.store_access_link_attach(uuid, uuid) to service_role;
 
 commit;

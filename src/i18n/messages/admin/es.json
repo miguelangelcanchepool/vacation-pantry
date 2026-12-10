@@ -341,7 +341,8 @@
     "permissionRequired": "Ese permiso es obligatorio para entrar al portal.",
     "linkInvalid": "El enlace no es válido, ya se usó, se revocó o venció.",
     "passwordWeak": "La contraseña debe tener al menos 12 caracteres.",
-    "passwordMismatch": "Las contraseñas no coinciden."
+    "passwordMismatch": "Las contraseñas no coinciden.",
+    "rateLimited": "Se alcanzó el límite de 20 enlaces por hora. Intenta más tarde."
   },
   "dashboard": {
     "netCollected": "Cobrado neto (7 días)",
@@ -980,7 +981,15 @@
     "roleHint": "Desde el panel solo se asigna el rol Admin.",
     "newEmployee": "Nuevo empleado",
     "createLink": "Crear enlace de invitación",
-    "inviteNoteLive": "Se genera un enlace de un solo uso que vence en 48 horas. Envíalo tú por WhatsApp o correo. Con él, la persona define su contraseña y después registra su verificación en dos pasos (MFA).",
+    "inviteNoteLive": "Se genera un enlace de un solo uso que vence en 48 horas y, si el envío por correo está configurado, se manda al correo indicado. Con él, la persona define su contraseña y después registra su verificación en dos pasos (MFA).",
+    "emailLanguage": "Idioma del correo",
+    "emailLanguageEs": "Español",
+    "emailLanguageEn": "Inglés",
+    "emailSent": "Enviamos el enlace a {email}. También puedes copiarlo si hace falta.",
+    "emailFailed": "No se pudo enviar el correo. Copia el enlace y envíalo tú a esa persona.",
+    "emailDisabled": "El envío por correo no está configurado. Copia el enlace y envíalo tú a esa persona.",
+    "colEmail": "Correo",
+    "emailStatus": { "sent": "Enviado", "failed": "Falló", "disabled": "Manual" },
     "roleLabel": "Rol de {name}",
     "colAccess": "Acceso",
     "resetAccess": "Restablecer acceso",

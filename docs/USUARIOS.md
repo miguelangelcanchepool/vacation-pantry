@@ -23,14 +23,17 @@ Empleados del portal administrativo. Los clientes no tienen cuentas.
 | `users.manage` solo para `owner` | — | `permission_reserved` (trigger en `role_permissions`, también en el editor SQL) |
 | Enlaces de un solo uso, vencen a las 48 h, solo se guarda el hash | — | `access_links` + `store_access_link_*` (solo `service_role`) |
 | Desactivar corta el acceso de inmediato | — | `has_permission()` exige `is_active`; se borran sus sesiones y se revocan sus enlaces |
+| Una invitación abierta por correo y un restablecimiento por usuario; máximo 20 enlaces por hora por Owner | — | Índices únicos parciales + `rate_limited` |
+| El correo solo lo envían las acciones del Owner, después de emitir el enlace | `inviteUserRemote` / `resetUserAccessRemote` | `admin_record_link_email` (solo Owner, guarda hora o código de error, nunca el contenido) |
 | Nada se borra | — | No hay `delete` de usuarios; `access_links` es solo de inserción |
 | Auditoría | — | `private.audit_log` (actor = Owner); los enlaces se auditan sin `token_hash` |
 
 ## Flujo
 
 1. El Owner abre **Usuarios → Nuevo empleado**, escribe nombre, correo y rol.
-2. El portal muestra **una sola vez** el enlace `…/admin/acceso#<token>`. El Owner lo envía por WhatsApp o correo.
+2. Si el correo está configurado, el enlace `…/admin/acceso#<token>` se envía a ese correo desde la cuenta de Gmail. El portal además lo muestra **una sola vez** para copiarlo (alternativa si el correo falla o no está configurado).
 3. El empleado abre el enlace, define su contraseña (mínimo 12 caracteres), inicia sesión y registra su MFA.
+   Al enviar el formulario: (1) el enlace se marca como usado, (2) se crea la cuenta en Auth, (3) se asocia su perfil y rol. Si el paso 3 falla, la cuenta recién creada se borra y el Owner emite otra invitación.
 4. **Restablecer acceso**: nuevo enlace; al usarlo se cambia la contraseña, se borran sus factores MFA y se cierran sus sesiones.
 
 El token va en el fragmento (`#`), así no aparece en registros del servidor ni en el encabezado Referer.
@@ -46,8 +49,49 @@ El token va en el fragmento (`#`), así no aparece en registros del servidor ni 
 
 - Pruebas de la app: `npm test` (`tests/users.test.mts`).
 
+## Correo de invitaciones (Gmail SMTP)
+
+Remitente previsto: la cuenta de Gmail del equipo (`pantryvacation@gmail.com`). Gmail solo permite SMTP con una **contraseña de aplicación**, nunca con la contraseña normal de la cuenta.
+
+### 1. Crear la contraseña de aplicación (lo hace la persona dueña de la cuenta)
+
+1. Inicia sesión en la cuenta de Gmail del equipo y abre **myaccount.google.com → Seguridad**.
+2. Activa la **Verificación en dos pasos** (con app de autenticación o teléfono; si solo usa llaves de seguridad, Google no ofrece contraseñas de aplicación).
+3. Abre **myaccount.google.com/apppasswords**, escribe un nombre (p. ej. «Vacation Pantry portal») y pulsa **Crear**.
+4. Google muestra 16 caracteres una sola vez. Cópialos directamente en Vercel (paso 2). No los pegues en chats, correos, código ni GitHub.
+
+Notas de Google: si cambias la contraseña de la cuenta, **todas** sus contraseñas de aplicación se revocan (hay que crear otra y actualizar Vercel). Puedes revocarla en cualquier momento en la misma página. Límite de Gmail: unos 500 correos al día.
+
+### 2. Variables de entorno
+
+En **Vercel → Project → Settings → Environment Variables** (entorno Production; Preview solo si se quiere probar ahí, y recuerda que Preview usa la misma base). Marca `GMAIL_SMTP_APP_PASSWORD` como **Sensitive**. En local, en `.env.local` (ignorado por Git).
+
+| Variable | Valor | Secreta |
+|---|---|---|
+| `INVITE_EMAIL_ENABLED` | `true` para enviar; cualquier otro valor lo apaga | No |
+| `GMAIL_SMTP_USER` | `pantryvacation@gmail.com` | No |
+| `GMAIL_SMTP_APP_PASSWORD` | Los 16 caracteres (con o sin espacios) | **Sí** |
+| `INVITE_EMAIL_FROM` | `Vacation Pantry <pantryvacation@gmail.com>` (misma cuenta) | No |
+| `INVITE_SMTP_HOST`, `INVITE_SMTP_PORT` | Opcionales: `smtp.gmail.com` y `465` por defecto (`587` = STARTTLS) | No |
+
+Tras cambiar variables en Vercel hay que volver a desplegar para que se lean.
+
+### 3. Comportamiento y seguridad
+
+- Sin configuración completa, el envío está apagado y el portal dice «copia el enlace».
+- Si Gmail rechaza el envío, el enlace sigue valiendo: el portal avisa y el Owner lo copia. La tabla de enlaces muestra **Enviado / Falló / Manual**.
+- No se registra destinatario, cuerpo ni enlace: solo un código (`auth_failed`, `timeout`, `connection_failed`, `rejected`, `send_failed`). El registro interno de nodemailer está apagado.
+- La carpeta **Enviados** de Gmail guarda copias de enlaces vigentes por 48 h: protege esa cuenta con verificación en dos pasos y no la compartas.
+- Los filtros de correo que abren enlaces no los gastan: el token va tras `#`, abrir la página solo consulta, y usarlo exige enviar la contraseña.
+- Para dejar de enviar de inmediato: `INVITE_EMAIL_ENABLED` distinto de `true` (y redesplegar) o revocar la contraseña de aplicación en Google.
+
+### Probar en local sin enviar correos reales
+
+Con un servidor SMTP de prueba en `127.0.0.1` (sin TLS solo para localhost):
+`INVITE_EMAIL_ENABLED=true`, `INVITE_SMTP_HOST=127.0.0.1`, `INVITE_SMTP_PORT=2525`, usuario y contraseña cualesquiera de prueba.
+
 ## Notas
 
 - Crear la cuenta y cambiar la contraseña requieren la API de administración de Supabase Auth: solo `src/lib/admin/access-link-actions.ts` usa la llave secreta, y solo después de validar el token en la base.
-- Si al aceptar una invitación la cuenta de Auth se crea pero el consumo del enlace falla, esa cuenta queda sin perfil del portal (no puede entrar). No se borra automáticamente.
+- Si al aceptar una invitación falla la creación de la cuenta, el enlace ya quedó usado (para que nadie lo reutilice): el Owner emite otra invitación.
 - Dar de alta o recuperar un Owner sigue siendo un procedimiento del editor SQL (sin JWT). Por la API, incluida la llave secreta, no es posible.

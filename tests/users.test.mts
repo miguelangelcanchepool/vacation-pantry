@@ -101,7 +101,23 @@ describe("Usuarios: controles en la base y el servidor", () => {
     assert.match(MIGRATION, /extensions\.digest\(/);
     assert.ok(!/grant select \([^)]*token_hash/.test(MIGRATION), "token_hash no se expone");
     // Aceptar un enlace solo con la llave secreta.
-    assert.match(MIGRATION, /grant execute on function public\.store_access_link_consume\(text, uuid\) to service_role;/);
+    assert.match(MIGRATION, /grant execute on function public\.store_access_link_claim\(text\) to service_role;/);
+    assert.match(MIGRATION, /grant execute on function public\.store_access_link_attach\(uuid, uuid\) to service_role;/);
+    assert.ok(!/store_access_link_(claim|attach)[^;]*to authenticated/.test(MIGRATION));
+    // Un enlace abierto por correo/usuario y límite por hora.
+    assert.match(MIGRATION, /access_links_one_open_invitation/);
+    assert.match(MIGRATION, /'rate_limited'/);
+  });
+
+  it("el correo sale solo de las acciones del Owner y sin registrar el enlace", () => {
+    const callers = ["src/services/admin/remote/users.ts", "src/lib/admin/access-link-actions.ts", "src/services/admin/users.ts"]
+      .filter((file) => read(file).includes("sendAccessLinkEmail"));
+    assert.deepEqual(callers, ["src/services/admin/remote/users.ts"]);
+    const sender = read("src/lib/email/access-link-email.ts");
+    assert.match(sender, /^import "server-only";/);
+    assert.match(sender, /logger: false/);
+    assert.ok(!/console\.\w+\([^)]*(input|message|url|to\b)/.test(sender), "no se registra el contenido");
+    assert.ok(!/^GMAIL_SMTP_APP_PASSWORD=[ \t]*\S/m.test(read(".env.example")), ".env.example sin valores");
   });
 
   it("no borra usuarios ni historial", () => {

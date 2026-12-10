@@ -64,32 +64,42 @@ export async function acceptAccessLinkAction(input: {
   const secret = secretClient();
   if (!secret) return { ok: false, code: "unavailable" };
 
-  if (found.info.kind === "invitation") {
-    const created = await secret.auth.admin.createUser({ email: found.info.email, password, email_confirm: true });
+  // Paso 1: marcar el enlace como usado antes de tocar Auth. Si dos envíos
+  // llegan a la vez, solo uno pasa; el enlace ya no sirve aunque falle lo demás.
+  const claimed = await secret.rpc("store_access_link_claim", { p_token: input.token });
+  if (claimed.error) {
+    if (/^link_invalid/.test(claimed.error.message ?? "")) return { ok: false, code: "linkInvalid" };
+    console.error("[access-link] uso del enlace falló", { code: claimed.error.code ?? null });
+    return { ok: false, code: "unavailable" };
+  }
+  const link = claimed.data as { link_id: string; kind: string; email: string; user_id: string | null };
+
+  if (link.kind === "invitation") {
+    const created = await secret.auth.admin.createUser({ email: link.email, password, email_confirm: true });
     if (created.error || !created.data.user) {
       const code = created.error?.code ?? "";
-      if (code === "email_exists" || code === "user_already_exists") return { ok: false, code: "emailInUse" };
-      if (code === "weak_password") return { ok: false, code: "passwordWeak" };
       console.error("[access-link] createUser falló", { code: code || null });
+      // El enlace ya quedó usado: el Owner emite otra invitación.
+      if (code === "email_exists" || code === "user_already_exists") return { ok: false, code: "emailInUse" };
       return { ok: false, code: "unavailable" };
     }
-    const consumed = await secret.rpc("store_access_link_consume", { p_token: input.token, p_user_id: created.data.user.id });
-    if (consumed.error) {
-      // La cuenta de Auth queda sin perfil del portal: no puede entrar.
-      console.error("[access-link] consumo de invitación falló", { code: consumed.error.code ?? null });
-      return { ok: false, code: /^link_invalid/.test(consumed.error.message ?? "") ? "linkInvalid" : "unavailable" };
+    const userId = created.data.user.id;
+    // Paso 2: asociar la cuenta. Un reintento con la misma cuenta es inocuo.
+    let attached = await secret.rpc("store_access_link_attach", { p_link_id: link.link_id, p_user_id: userId });
+    if (attached.error) attached = await secret.rpc("store_access_link_attach", { p_link_id: link.link_id, p_user_id: userId });
+    if (attached.error) {
+      // Sin perfil del portal la cuenta no sirve: se borra para que el Owner
+      // pueda invitar de nuevo al mismo correo.
+      console.error("[access-link] asociación de invitación falló", { code: attached.error.code ?? null });
+      const removed = await secret.auth.admin.deleteUser(userId);
+      if (removed.error) console.error("[access-link] no se pudo borrar la cuenta sin perfil", { code: removed.error.code ?? null });
+      return { ok: false, code: "unavailable" };
     }
     return { ok: true, kind: "invitation" };
   }
 
-  // Restablecimiento: primero se consume (un solo uso; borra MFA y sesiones).
-  const consumed = await secret.rpc("store_access_link_consume", { p_token: input.token });
-  if (consumed.error) {
-    if (/^link_invalid/.test(consumed.error.message ?? "")) return { ok: false, code: "linkInvalid" };
-    console.error("[access-link] consumo de restablecimiento falló", { code: consumed.error.code ?? null });
-    return { ok: false, code: "unavailable" };
-  }
-  const userId = String((consumed.data as { user_id: string }).user_id);
+  // Restablecimiento: el claim ya borró MFA y cerró sesiones.
+  const userId = String(link.user_id);
   const updated = await secret.auth.admin.updateUserById(userId, { password });
   if (updated.error) {
     console.error("[access-link] cambio de contraseña falló", { code: updated.error.code ?? null });

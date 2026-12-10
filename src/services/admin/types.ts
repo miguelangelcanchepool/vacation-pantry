@@ -445,11 +445,19 @@ export type AccessLink = {
   userId: string | null;
   expiresAt: string;
   createdAt: string;
+  /** Envío por correo: enviado, falló o no se intentó (enlace copiado a mano). */
+  emailStatus: "sent" | "failed" | "disabled";
   status: "pending" | "used" | "revoked" | "expired";
 };
 
 /** Enlace recién emitido: la URL con el token solo se muestra esta vez. */
-export type IssuedAccessLink = { url: string; expiresAt: string; email: string; kind: AccessLink["kind"] };
+export type IssuedAccessLink = {
+  url: string;
+  expiresAt: string;
+  email: string;
+  kind: AccessLink["kind"];
+  emailStatus: AccessLink["emailStatus"];
+};
 
 /** Respuesta de una operación de escritura. */
 export type ServiceResult<T = void> =
