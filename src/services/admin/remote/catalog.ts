@@ -11,7 +11,7 @@
  * usuario; aquí se registra la ruta y se borran archivos retirados.
  */
 import { updateTag } from "next/cache";
-import { checkCategory, checkImageAlt, checkProduct } from "@/lib/business-rules";
+import { checkActivation, checkCategory, checkImageAlt, checkProduct, checkPublish } from "@/lib/business-rules";
 import {
   buildCategoryTree,
   categoryDepthError,
@@ -36,18 +36,19 @@ import {
   type Product,
   type ProductAvailability,
   type ProductCostEstimate,
+  type ProductPublication,
   type ProductHighlight,
   type ProductImage,
   type ServiceResult,
 } from "../types";
-import { dbFailure, ok, remoteContext, type RemoteClient } from "./guard";
+import { dbFailure, ok, remoteContext, rpcFailure, type RemoteClient } from "./guard";
 import { readTaxProfiles } from "./tax-read";
 
 const BUCKET = "catalog";
 
 const CATEGORY_COLUMNS = "id, parent_id, slug, name_es, name_en, description_es, description_en, image_path, sort_order, is_active";
 const PRODUCT_COLUMNS =
-  "id, category_id, tax_profile_id, slug, sku, name_es, name_en, description_es, description_en, brand, unit_label_es, unit_label_en, price_cents, compare_at_price_cents, availability, max_per_order, is_active, sort_order, updated_at";
+  "id, category_id, tax_profile_id, slug, sku, name_es, name_en, description_es, description_en, brand, unit_label_es, unit_label_en, price_cents, compare_at_price_cents, availability, max_per_order, is_active, sort_order, updated_at, publication_status, submitted_at, published_at";
 const IMAGE_COLUMNS = "id, product_id, storage_path, alt_es, alt_en, width, height, is_primary, sort_order";
 
 type CategoryDbRow = {
@@ -76,14 +77,19 @@ type ProductDbRow = {
   brand: string | null;
   unit_label_es: string;
   unit_label_en: string;
-  price_cents: number | string;
+  price_cents: number | string | null;
   compare_at_price_cents: number | string | null;
   availability: ProductAvailability;
   max_per_order: number | null;
   is_active: boolean;
   sort_order: number;
   updated_at: string;
+  publication_status: ProductPublication;
+  submitted_at: string | null;
+  published_at: string | null;
 };
+
+const centsOrNull = (value: number | string | null) => (value === null ? null : Number(value));
 
 type ImageDbRow = {
   id: string;
@@ -128,13 +134,16 @@ function toProduct(row: ProductDbRow): Product {
     description: optionalLocalized(row.description_es, row.description_en),
     brand: row.brand,
     unitLabel: { es: row.unit_label_es, en: row.unit_label_en },
-    priceCents: Number(row.price_cents),
-    compareAtPriceCents: row.compare_at_price_cents === null ? null : Number(row.compare_at_price_cents),
+    priceCents: centsOrNull(row.price_cents),
+    compareAtPriceCents: centsOrNull(row.compare_at_price_cents),
     availability: row.availability,
     maxPerOrder: row.max_per_order,
     isActive: row.is_active,
     sortOrder: row.sort_order,
     updatedAt: new Date(row.updated_at).toISOString(),
+    publicationStatus: row.publication_status,
+    submittedAt: row.submitted_at,
+    publishedAt: row.published_at,
   };
 }
 
@@ -164,10 +173,10 @@ function categoryColumns(input: CategoryInput) {
   };
 }
 
-function productColumns(input: ProductInput) {
+function productColumns(input: ProductInput, currentTaxProfileId: string | null = null) {
   return {
     category_id: input.categoryId,
-    tax_profile_id: input.taxProfileId,
+    tax_profile_id: input.taxProfileId ?? currentTaxProfileId,
     slug: input.slug,
     sku: input.sku,
     name_es: input.name.es,
@@ -187,9 +196,10 @@ function productColumns(input: ProductInput) {
 }
 
 /** Slug o SKU repetidos (índices únicos parciales) → mensaje propio. */
-function catalogFailure<T = void>(error: { code?: string } | null, operation: string): ServiceResult<T> {
+function catalogFailure<T = void>(error: { code?: string; message?: string } | null, operation: string): ServiceResult<T> {
   if (error?.code === "23505") return { ok: false, code: "duplicateSlug" };
-  return dbFailure<T>(error, operation);
+  // prices_forbidden / publish_forbidden / product_published de la base.
+  return rpcFailure<T>(error, operation);
 }
 
 async function readCategories(supabase: RemoteClient) {
@@ -383,15 +393,37 @@ export async function setCategoryImageRemote(categoryId: string, imagePath: stri
 // Productos
 // ---------------------------------------------------------------------------
 
+/**
+ * Alta de producto (migración catalog_review):
+ * - Sin prices.write no se envía precio ni perfil fiscal (la base asigna el
+ *   predeterminado) y el producto nace en borrador, inactivo.
+ * - Crear un producto activo equivale a publicarlo: exige catalog.publish y precio.
+ * La base vuelve a exigir todo esto (products_guard_review y restricciones).
+ */
 export async function createProductRemote(raw: ProductInput): Promise<ServiceResult<{ id: string }>> {
   const context = await remoteContext("catalog.write");
   if (!context.ok) return context.failure;
+  const { account } = context;
 
   const input = normalizeProductInput(raw);
   const rule = checkProduct(input);
   if (!rule.ok) return rule;
+  const canPrice = account.permissions.includes("prices.write");
+  if (!canPrice && (input.priceCents !== null || input.compareAtPriceCents !== null || input.taxProfileId !== null)) {
+    return { ok: false, code: "pricesForbidden" };
+  }
+  let publicationStatus: ProductPublication = "draft";
+  if (input.isActive) {
+    const publish = checkPublish({ publicationStatus: "draft", priceCents: input.priceCents }, account.permissions.includes("catalog.publish"));
+    if (!publish.ok) return publish;
+    publicationStatus = "published";
+  }
 
-  const { data, error } = await context.supabase.from("products").insert(productColumns(input)).select("id").single<{ id: string }>();
+  const { data, error } = await context.supabase
+    .from("products")
+    .insert({ ...productColumns(input), publication_status: publicationStatus })
+    .select("id")
+    .single<{ id: string }>();
   if (error) return catalogFailure(error, "Crear products");
   return storeChanged({ id: data.id });
 }
@@ -409,21 +441,30 @@ export async function updateProductRemote(productId: string, raw: ProductInput):
   // vuelve a exigir con el trigger products_guard_prices.
   const current = await supabase
     .from("products")
-    .select("price_cents, compare_at_price_cents, tax_profile_id")
+    .select("price_cents, compare_at_price_cents, tax_profile_id, publication_status")
     .eq("id", productId)
     .is("deleted_at", null)
-    .maybeSingle<{ price_cents: number | string; compare_at_price_cents: number | string | null; tax_profile_id: string }>();
+    .maybeSingle<{ price_cents: number | string | null; compare_at_price_cents: number | string | null; tax_profile_id: string; publication_status: ProductPublication }>();
   if (current.error) return dbFailure(current.error, "Leer products");
   if (!current.data) return { ok: false, code: "notFound" };
+  const taxProfileId = input.taxProfileId ?? current.data.tax_profile_id;
   const pricesChanged =
-    Number(current.data.price_cents) !== input.priceCents ||
-    (current.data.compare_at_price_cents === null ? null : Number(current.data.compare_at_price_cents)) !== input.compareAtPriceCents ||
-    current.data.tax_profile_id !== input.taxProfileId;
+    centsOrNull(current.data.price_cents) !== input.priceCents ||
+    centsOrNull(current.data.compare_at_price_cents) !== input.compareAtPriceCents ||
+    current.data.tax_profile_id !== taxProfileId;
   if (pricesChanged && !account.permissions.includes("prices.write")) return { ok: false, code: "pricesForbidden" };
+
+  // Activar un producto sin publicar = publicarlo (catalog.publish y precio).
+  const extra: { publication_status?: ProductPublication } = {};
+  if (input.isActive && current.data.publication_status !== "published") {
+    const publish = checkPublish({ publicationStatus: current.data.publication_status, priceCents: input.priceCents }, account.permissions.includes("catalog.publish"));
+    if (!publish.ok) return publish;
+    extra.publication_status = "published";
+  }
 
   const { error, count } = await supabase
     .from("products")
-    .update(productColumns(input), { count: "exact" })
+    .update({ ...productColumns(input, taxProfileId), ...extra }, { count: "exact" })
     .eq("id", productId)
     .is("deleted_at", null);
   if (error) return catalogFailure(error, "Editar products");
@@ -445,9 +486,21 @@ export async function setProductAvailabilityRemote(productId: string, availabili
   return storeChanged(undefined);
 }
 
+/** Activar o desactivar un producto publicado. Desactivar no toca pedidos ni historial. */
 export async function setProductActiveRemote(productId: string, isActive: boolean): Promise<ServiceResult> {
   const context = await remoteContext("catalog.write");
   if (!context.ok) return context.failure;
+
+  const current = await context.supabase
+    .from("products")
+    .select("publication_status")
+    .eq("id", productId)
+    .is("deleted_at", null)
+    .maybeSingle<{ publication_status: ProductPublication }>();
+  if (current.error) return dbFailure(current.error, "Leer products");
+  if (!current.data) return { ok: false, code: "notFound" };
+  const rule = checkActivation({ publicationStatus: current.data.publication_status }, isActive);
+  if (!rule.ok) return rule;
 
   const { error, count } = await context.supabase
     .from("products")
@@ -455,6 +508,47 @@ export async function setProductActiveRemote(productId: string, isActive: boolea
     .eq("id", productId)
     .is("deleted_at", null);
   if (error) return dbFailure(error, "Actualizar products");
+  if (count === 0) return { ok: false, code: "notFound" };
+  return storeChanged(undefined);
+}
+
+/** Borrador → pendiente de aprobación (lo hace quien edita el catálogo). */
+export async function submitProductForReviewRemote(productId: string): Promise<ServiceResult> {
+  const context = await remoteContext("catalog.write");
+  if (!context.ok) return context.failure;
+  const { error, count } = await context.supabase
+    .from("products")
+    .update({ publication_status: "pending_review" }, { count: "exact" })
+    .eq("id", productId)
+    .eq("publication_status", "draft")
+    .is("deleted_at", null);
+  if (error) return rpcFailure(error, "Enviar a aprobación");
+  if (count === 0) return { ok: false, code: "notFound" };
+  return ok(undefined);
+}
+
+/** Aprobar y publicar: exige catalog.publish y precio; el producto queda activo en la tienda. */
+export async function publishProductRemote(productId: string): Promise<ServiceResult> {
+  const context = await remoteContext("catalog.publish");
+  if (!context.ok) return context.failure;
+  const current = await context.supabase
+    .from("products")
+    .select("publication_status, price_cents")
+    .eq("id", productId)
+    .is("deleted_at", null)
+    .maybeSingle<{ publication_status: ProductPublication; price_cents: number | string | null }>();
+  if (current.error) return dbFailure(current.error, "Leer products");
+  if (!current.data) return { ok: false, code: "notFound" };
+  const rule = checkPublish({ publicationStatus: current.data.publication_status, priceCents: centsOrNull(current.data.price_cents) }, true);
+  if (!rule.ok) return rule;
+
+  const { error, count } = await context.supabase
+    .from("products")
+    .update({ publication_status: "published", is_active: true }, { count: "exact" })
+    .eq("id", productId)
+    .neq("publication_status", "published")
+    .is("deleted_at", null);
+  if (error) return rpcFailure(error, "Publicar producto");
   if (count === 0) return { ok: false, code: "notFound" };
   return storeChanged(undefined);
 }

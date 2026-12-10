@@ -78,6 +78,10 @@ export type RuleCode =
   | "imageTooLarge"
   | "uploadFailed"
   | "pricesForbidden"
+  | "publishForbidden"
+  | "priceRequired"
+  | "productNotPublished"
+  | "alreadyPublished"
   | "schemaPending";
 
 export type RuleParams = Record<string, string | number>;

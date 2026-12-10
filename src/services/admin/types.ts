@@ -54,14 +54,25 @@ export type Product = {
   description: Localized | null;
   brand: string | null;
   unitLabel: Localized;
-  priceCents: number;
+  /** null = borrador sin precio asignado todavía. */
+  priceCents: number | null;
   compareAtPriceCents: number | null;
   availability: ProductAvailability;
   maxPerOrder: number | null;
   isActive: boolean;
   sortOrder: number;
   updatedAt: string;
+  /** Borrador → pendiente de aprobación → publicado (solo publicado se puede activar). */
+  publicationStatus: ProductPublication;
+  submittedAt: string | null;
+  publishedAt: string | null;
 };
+
+/** Producto vendible (publicado, con precio): candidatos de sustitución y demo. */
+export type PricedProduct = Product & { priceCents: number };
+
+export const PRODUCT_PUBLICATION = ["draft", "pending_review", "published"] as const;
+export type ProductPublication = (typeof PRODUCT_PUBLICATION)[number];
 
 /** Secciones comerciales (V2 4.1 product_highlights). */
 export const PRODUCT_HIGHLIGHTS = ["bestSeller", "recommended", "popular", "featured"] as const;

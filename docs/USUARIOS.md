@@ -7,11 +7,35 @@ Empleados del portal administrativo. Los clientes no tienen cuentas.
 | Rol | Código | Permisos |
 |---|---|---|
 | Owner | `owner` | Todos. Único con `users.manage`. |
-| Administrador | `admin` | Los que el Owner active (nunca `users.manage`; siempre `catalog.read`). |
+| Administrador | `admin` | Los que el Owner active (nunca `users.manage`; siempre `catalog.read`). `prices.write` y `catalog.publish` empiezan apagados: solo por concesión expresa del Owner. |
 | Encargado | `manager` | `catalog.read`, `catalog.write`, `orders.read`, `orders.create`, `orders.operate`, `orders.deliver`, `payments.read` |
 | Operador | `operator` | `catalog.read`, `orders.read`, `orders.operate`, `orders.deliver`, `payments.read` |
 
 `catalog.read` es la base de toda cuenta: varias políticas lo usan para reconocer una cuenta activa.
+
+## Catálogo: borradores y aprobación
+
+Migración `20261210002200_catalog_review.sql` (requiere la de Usuarios).
+
+| Acción | Encargado | Administrador | Owner |
+|---|---|---|---|
+| Crear productos (nacen como **Borrador**, inactivos y sin precio) | Sí | Sí | Sí |
+| Editar nombre, descripción, marca, categoría, fotos, secciones, disponibilidad («No disponible» = agotado), máximo por pedido | Sí | Sí | Sí |
+| Enviar a aprobación (Borrador → **Pendiente de aprobación**) | Sí | Sí | Sí |
+| Asignar o cambiar precio, precio anterior o perfil fiscal (`prices.write`) | No | Solo si el Owner lo concede | Sí |
+| Aprobar y publicar (`catalog.publish`; exige precio) | No | Solo si el Owner lo concede | Sí |
+| Activar o desactivar un producto **publicado** | Sí | Sí | Sí |
+| Archivar (`deleted_at`) | No | Solo con `catalog.publish` | Sí |
+| Datos fiscales del producto (`tax.write`) | No | Si lo tiene | Sí |
+
+Dónde se aplica:
+
+- **Base de datos** (también con llamadas directas a la API): disparador `products_guard_review` (precio y perfil fiscal al crear, publicar, volver a borrador, archivar), el disparador existente `products_guard_prices` (cambiar precios al editar) y las restricciones `products_unpublished_inactive_ck` (solo un producto publicado puede estar activo) y `products_published_price_ck` (publicado = con precio).
+- **Tienda y checkout**: sin cambios. Ya exigen `is_active`; como un borrador nunca puede estar activo, no aparece ni se puede comprar.
+- **Servidor**: `createProductRemote`, `updateProductRemote`, `setProductActiveRemote`, `submitProductForReviewRemote`, `publishProductRemote` y la importación CSV.
+- **Pedidos**: desactivar no borra nada y no toca pedidos (las líneas guardan copia de nombre y precio). Un producto publicado no vuelve a borrador: se desactiva.
+
+Los productos existentes quedan como **Publicados**. Un producto nuevo nace inactivo (`is_active` por defecto `false`).
 
 ## Reglas y dónde se aplican
 
@@ -40,14 +64,15 @@ El token va en el fragmento (`#`), así no aparece en registros del servidor ni 
 
 ## Aplicar y probar
 
-- Migración: `supabase/migrations/20261210002100_users_module.sql` (en Production solo con autorización).
+- Migraciones, en este orden: `20261210002100_users_module.sql` y `20261210002200_catalog_review.sql` (en Production solo con autorización).
 - Pruebas SQL (solo base local, terminan en `ROLLBACK`):
 
   ```
   docker exec -i supabase_db_vp-local psql -U postgres -d postgres -v ON_ERROR_STOP=1 -q -t < supabase/tests/users_module.sql
+  docker exec -i supabase_db_vp-local psql -U postgres -d postgres -v ON_ERROR_STOP=1 -q -t < supabase/tests/catalog_review.sql
   ```
 
-- Pruebas de la app: `npm test` (`tests/users.test.mts`).
+- Pruebas de la app: `npm test` (`tests/users.test.mts`, `tests/email.test.mts`, `tests/catalog-review.test.mts`).
 
 ## Correo de invitaciones (Gmail SMTP)
 

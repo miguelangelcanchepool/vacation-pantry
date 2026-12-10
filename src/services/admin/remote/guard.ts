@@ -97,6 +97,10 @@ const DB_RULE_CODES: Record<string, RuleCode> = {
   permission_required: "permissionRequired",
   invalid_value: "invalidValue",
   rate_limited: "rateLimited",
+  // Catálogo con aprobación (20261210002200)
+  prices_forbidden: "pricesForbidden",
+  publish_forbidden: "publishForbidden",
+  product_published: "alreadyPublished",
 };
 
 /** Error de una función RPC: usa el código de la base si se conoce. */

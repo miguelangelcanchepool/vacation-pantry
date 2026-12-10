@@ -46,7 +46,7 @@ import type {
   Order,
   OrderItem,
   Payment,
-  Product,
+  PricedProduct,
   SubstitutionRequest,
 } from "../types";
 
@@ -116,7 +116,7 @@ const SUBCATEGORY_BY_PRODUCT: Record<string, string> = {
 /** Productos sin existencia en la demostración (interruptor operativo). */
 const UNAVAILABLE = new Set(["jamon-serrano", "guantes-limpieza"]);
 
-const products: Product[] = demoProducts.map((product, index) => ({
+const products: PricedProduct[] = demoProducts.map((product, index) => ({
   id: `prd-${product.slug}`,
   slug: product.slug,
   sku: null,
@@ -133,9 +133,12 @@ const products: Product[] = demoProducts.map((product, index) => ({
   isActive: true,
   sortOrder: index,
   updatedAt: at("2026-12-01", "09:00"),
+  publicationStatus: "published",
+  submittedAt: null,
+  publishedAt: at("2026-12-01", "09:00"),
 }));
 
-const productBySlug = (slug: string): Product => {
+const productBySlug = (slug: string): PricedProduct => {
   const product = products.find((item) => item.slug === slug);
   if (!product) throw new Error(`Producto de demostración inexistente: ${slug}`);
   return product;

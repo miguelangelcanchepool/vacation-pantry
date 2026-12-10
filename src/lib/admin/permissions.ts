@@ -13,6 +13,7 @@ export type AdminRole = (typeof ADMIN_ROLES)[number];
 export const PERMISSIONS = [
   "catalog.read",
   "catalog.write",
+  "catalog.publish",
   "prices.write",
   "costs.read",
   "costs.write",
@@ -63,10 +64,16 @@ export const MANAGER_PERMISSIONS: readonly Permission[] = [
 ];
 export const OPERATOR_PERMISSIONS: readonly Permission[] = ["catalog.read", "orders.read", "orders.operate", "orders.deliver", "payments.read"];
 
-/** Permisos por rol en modo demostración. */
+/**
+ * Permisos del Administrador que solo tiene si el Owner se los concede
+ * expresamente (migración catalog_review): poner precios y publicar.
+ */
+export const OWNER_GRANTED_ADMIN_PERMISSIONS: readonly Permission[] = ["prices.write", "catalog.publish"];
+
+/** Permisos por rol en modo demostración (mismo reparto inicial que la base). */
 const ROLE_PERMISSIONS: Record<AdminRole, ReadonlySet<Permission>> = {
   owner: new Set(PERMISSIONS),
-  admin: new Set(PERMISSIONS.filter((permission) => permission !== "users.manage")),
+  admin: new Set(PERMISSIONS.filter((permission) => permission !== "users.manage" && !OWNER_GRANTED_ADMIN_PERMISSIONS.includes(permission))),
   manager: new Set(MANAGER_PERMISSIONS),
   operator: new Set(OPERATOR_PERMISSIONS),
 };

@@ -31,8 +31,9 @@ type ExistingProduct = {
   id: string;
   sku: string;
   slug: string;
-  price_cents: number | string;
+  price_cents: number | string | null;
   compare_at_price_cents: number | string | null;
+  publication_status?: string;
   tax_profile_id: string;
 };
 
@@ -45,7 +46,7 @@ export async function importCatalogRemote(rows: CatalogImportRow[], apply: boole
   const [categories, profiles, products] = await Promise.all([
     supabase.from("categories").select("id, slug").is("deleted_at", null),
     readTaxProfiles(supabase),
-    supabase.from("products").select("id, sku, slug, price_cents, compare_at_price_cents, tax_profile_id").is("deleted_at", null),
+    supabase.from("products").select("id, sku, slug, price_cents, compare_at_price_cents, tax_profile_id, publication_status").is("deleted_at", null),
   ]);
   for (const result of [categories, profiles, products]) if (result.error) return dbFailure(result.error, "importCatalog/read");
   if (!profiles.data) return dbFailure(null, "importCatalog/read");
@@ -56,6 +57,9 @@ export async function importCatalogRemote(rows: CatalogImportRow[], apply: boole
   const bySku = new Map(existing.filter((row) => row.sku).map((row) => [row.sku.toUpperCase(), row]));
   const slugOwner = new Map(existing.map((row) => [row.slug, row.id]));
   const canPrice = account.permissions.includes("prices.write");
+  // Importar crea productos con precio: publicados solo con catalog.publish
+  // (si no, quedan en borrador e inactivos para que el Owner los apruebe).
+  const canPublish = account.permissions.includes("catalog.publish");
 
   const results: ImportRowResult[] = [];
   let changed = false;
@@ -112,7 +116,7 @@ export async function importCatalogRemote(rows: CatalogImportRow[], apply: boole
 
     const pricesChanged =
       !current ||
-      Number(current.price_cents) !== row.priceCents ||
+      (current.price_cents === null ? null : Number(current.price_cents)) !== row.priceCents ||
       (current.compare_at_price_cents === null ? null : Number(current.compare_at_price_cents)) !== row.compareAtPriceCents ||
       current.tax_profile_id !== input.taxProfileId;
     if (pricesChanged && !canPrice) {
@@ -136,7 +140,10 @@ export async function importCatalogRemote(rows: CatalogImportRow[], apply: boole
       compare_at_price_cents: input.compareAtPriceCents,
       availability: input.availability,
       max_per_order: input.maxPerOrder,
-      is_active: input.isActive,
+      is_active: input.isActive && (current ? current.publication_status === "published" || canPublish : canPublish),
+      ...(current
+        ? current.publication_status !== "published" && input.isActive && canPublish ? { publication_status: "published" } : {}
+        : { publication_status: canPublish && input.isActive ? "published" : "draft" }),
     };
 
     if (!apply) {
@@ -154,7 +161,7 @@ export async function importCatalogRemote(rows: CatalogImportRow[], apply: boole
     changed = true;
     const id = String(write.data?.[0]?.id ?? "");
     slugOwner.set(row.slug, id);
-    if (!current) bySku.set(row.sku.toUpperCase(), { id, sku: row.sku, slug: row.slug, price_cents: row.priceCents, compare_at_price_cents: row.compareAtPriceCents, tax_profile_id: input.taxProfileId });
+    if (!current) bySku.set(row.sku.toUpperCase(), { id, sku: row.sku, slug: row.slug, price_cents: row.priceCents, compare_at_price_cents: row.compareAtPriceCents, tax_profile_id: input.taxProfileId, publication_status: String(columns.publication_status ?? "draft") });
     results.push({ line: row.line, sku: row.sku, action: current ? "update" : "create" });
   }
 

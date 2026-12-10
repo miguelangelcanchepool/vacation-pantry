@@ -27,6 +27,7 @@ import { FilterBar, ImagePending, Loading, ModuleFrame, RuleError, useLocalized,
 
 const AVAILABILITY: ProductAvailability[] = ["available", "unavailable", "discontinued"];
 const AVAILABILITY_TONE = { available: "success", unavailable: "warning", discontinued: "neutral" } as const;
+const PUBLICATION_TONE = { draft: "neutral", pending_review: "warning", published: "success" } as const;
 
 /** "89.50" o "89,50" → 8950; vacío → null; inválido → NaN. */
 function parseMoney(value: string): number | null {
@@ -263,7 +264,8 @@ export function ProductsView() {
     (row) =>
       (category === "all" || row.parentCategory?.id === category) &&
       (availability === "all" || row.availability === availability) &&
-      (status === "all" || (status === "active") === row.isActive) &&
+      (status === "all" ||
+        (status === "review" ? row.publicationStatus !== "published" : row.publicationStatus === "published" && (status === "active") === row.isActive)) &&
       (!q || [row.name.es, row.name.en, row.slug, row.sku ?? "", row.brand ?? ""].some((value) => value.toLowerCase().includes(q))),
   );
 
@@ -294,13 +296,40 @@ export function ProductsView() {
         </div>
       ),
     },
-    { key: "price", header: t("catalog.colPrice"), align: "right", cell: (row) => money(row.priceCents) },
+    {
+      key: "price",
+      header: t("catalog.colPrice"),
+      align: "right",
+      cell: (row) => (row.priceCents === null ? <Badge tone="warning">{t("catalog.noPrice")}</Badge> : money(row.priceCents)),
+    },
+    {
+      key: "publication",
+      header: t("catalog.colPublication"),
+      cell: (row) => (
+        <div className="flex flex-col items-start gap-1.5">
+          <Badge tone={PUBLICATION_TONE[row.publicationStatus]}>{t(`catalog.publication.${row.publicationStatus}`)}</Badge>
+          {row.publicationStatus === "draft" && can("catalog.write") && (
+            <Button size="sm" variant="ghost" disabled={action.pending} onClick={() => action.run(() => catalogService.submitProductForReview(row.id))}>
+              {t("catalog.submitReview")}
+            </Button>
+          )}
+          {row.publicationStatus !== "published" && can("catalog.publish") && (
+            <Button size="sm" variant="secondary" disabled={action.pending || row.priceCents === null}
+              title={row.priceCents === null ? t("catalog.publishNeedsPrice") : undefined}
+              onClick={() => action.run(() => catalogService.publishProduct(row.id))}>
+              {t("catalog.publish")}
+            </Button>
+          )}
+        </div>
+      ),
+    },
     { key: "availability", header: t("catalog.colAvailability"), hideBelow: "sm", cell: (row) => <Badge tone={AVAILABILITY_TONE[row.availability]}>{t(`catalog.availability.${row.availability}`)}</Badge> },
     {
       key: "active",
       header: t("catalog.colActive"),
       cell: (row) => (
-        <Switch hideLabel label={t("catalog.activeLabel", { name: text(row.name) })} checked={row.isActive} disabled={!can("catalog.write")}
+        <Switch hideLabel label={t("catalog.activeLabel", { name: text(row.name) })} checked={row.isActive}
+          disabled={!can("catalog.write") || row.publicationStatus !== "published"}
           onChange={(value) => action.run(() => catalogService.setProductActive(row.id, value))} />
       ),
     },
@@ -335,6 +364,7 @@ export function ProductsView() {
             <option value="all">{`${t("catalog.colActive")}: ${t("common.all")}`}</option>
             <option value="active">{t("catalog.statusActive")}</option>
             <option value="inactive">{t("catalog.statusInactive")}</option>
+            <option value="review">{t("catalog.statusUnpublished")}</option>
           </FilterSelect>
         </FilterBar>
         {error ? null : !data ? (
@@ -379,7 +409,7 @@ type ProductForm = {
   isActive: boolean;
 };
 
-function productForm(product: ProductRow | null): ProductForm {
+function productForm(product: ProductRow | null, canPublish: boolean): ProductForm {
   return {
     categoryId: product?.categoryId ?? "",
     taxProfileId: product?.taxProfileId ?? "",
@@ -397,7 +427,8 @@ function productForm(product: ProductRow | null): ProductForm {
     availability: product?.availability ?? "available",
     maxPerOrder: product?.maxPerOrder ? String(product.maxPerOrder) : "",
     sortOrder: String(product?.sortOrder ?? 0),
-    isActive: product?.isActive ?? true,
+    // Sin catalog.publish un producto nuevo nace como borrador (inactivo).
+    isActive: product?.isActive ?? canPublish,
   };
 }
 
@@ -429,10 +460,15 @@ function ProductEditor({ product, onClose, onSaved }: { product: ProductRow | nu
   const { data: options, error: optionsError } = useServiceQuery(() => catalogService.getCatalogOptions());
   const action = useServiceAction();
   const once = useSingleSubmit();
-  const [form, setForm] = useState<ProductForm>(() => productForm(product));
+  const canPublish = can("catalog.publish");
+  const [form, setForm] = useState<ProductForm>(() => productForm(product, canPublish));
   const [slugTouched, setSlugTouched] = useState(Boolean(product));
   const editable = can("catalog.write");
-  const pricesEditable = editable && (product === null || can("prices.write"));
+  // Precio, precio de comparación y perfil fiscal: solo con prices.write (también al crear).
+  const pricesEditable = editable && can("prices.write");
+  const published = product?.publicationStatus === "published";
+  // Activar un producto sin publicar lo publica: solo quien tiene catalog.publish.
+  const activeEditable = editable && (published || canPublish);
   const set = <K extends keyof ProductForm>(key: K) => (value: ProductForm[K]) => setForm((current) => ({ ...current, [key]: value }));
   const field = (key: keyof ProductForm) => (event: { target: { value: string } }) => set(key)(event.target.value as never);
 
@@ -442,21 +478,22 @@ function ProductEditor({ product, onClose, onSaved }: { product: ProductRow | nu
   const submit = () => once(async () => {
     const input = {
       categoryId: form.categoryId,
-      taxProfileId: form.taxProfileId || ((!product && options?.taxProfiles.find((profile) => profile.isDefault && profile.isActive)?.id) || ""),
+      // Sin prices.write no se envía perfil: la base asigna el predeterminado (alta) o conserva el actual.
+      taxProfileId: pricesEditable ? form.taxProfileId || ((!product && options?.taxProfiles.find((profile) => profile.isDefault && profile.isActive)?.id) || "") : null,
       slug: form.slug,
       sku: form.sku || null,
       name: { es: form.nameEs, en: form.nameEn },
       description: { es: form.descriptionEs, en: form.descriptionEn },
       brand: form.brand || null,
       unitLabel: { es: form.unitEs, en: form.unitEn },
-      priceCents: parseMoney(form.price) ?? Number.NaN,
-      compareAtPriceCents: parseMoney(form.compareAt),
+      priceCents: pricesEditable ? parseMoney(form.price) : (product?.priceCents ?? null),
+      compareAtPriceCents: pricesEditable ? parseMoney(form.compareAt) : (product?.compareAtPriceCents ?? null),
       availability: form.availability,
       maxPerOrder: parseInteger(form.maxPerOrder),
       sortOrder: parseInteger(form.sortOrder) ?? 0,
-      isActive: form.isActive,
+      isActive: activeEditable ? form.isActive : (product?.isActive ?? false),
     };
-    if (!input.categoryId || !input.taxProfileId) {
+    if (!input.categoryId || input.taxProfileId === "") {
       action.run(async () => ({ ok: false, code: "invalidValue" as const }));
       return;
     }
@@ -512,10 +549,10 @@ function ProductEditor({ product, onClose, onSaved }: { product: ProductRow | nu
         <section className="space-y-4 rounded-xl border border-ocean-900/10 p-4">
           <div>
             <h3 className="text-sm font-semibold">{t("catalog.priceTitle")}</h3>
-            <p className="text-xs text-ocean-900/60">{t(pricesEditable ? "catalog.priceHintForm" : "catalog.pricesLocked")}</p>
+            <p className="text-xs text-ocean-900/60">{t(pricesEditable ? "catalog.priceHintForm" : "catalog.pricesByOwner")}</p>
           </div>
           <div className="grid gap-4 sm:grid-cols-2">
-            <TextField label={t("catalog.priceMxn")} required inputMode="decimal" placeholder="0.00" value={form.price} disabled={!pricesEditable} onChange={field("price")} />
+            <TextField label={t("catalog.priceMxn")} required={published} inputMode="decimal" placeholder="0.00" value={form.price} disabled={!pricesEditable} onChange={field("price")} />
             <TextField label={t("catalog.compareAt")} requirementLabel={t("common.optional")} hint={t("catalog.compareAtHint")} inputMode="decimal" placeholder="0.00" value={form.compareAt} disabled={!pricesEditable} onChange={field("compareAt")} />
             <SelectField label={t("catalog.taxProfile")} required hint={t("catalog.taxProfileHint")} value={taxProfileId} disabled={!pricesEditable || !options} onChange={field("taxProfileId")}>
               <option value="">{t("catalog.choose")}</option>
@@ -533,7 +570,17 @@ function ProductEditor({ product, onClose, onSaved }: { product: ProductRow | nu
             <TextField label={t("catalog.maxPerOrder")} requirementLabel={t("common.optional")} inputMode="numeric" value={form.maxPerOrder} disabled={!editable} onChange={field("maxPerOrder")} />
             <TextField label={t("catalog.sortOrder")} inputMode="numeric" value={form.sortOrder} disabled={!editable} onChange={field("sortOrder")} />
           </div>
-          <Switch label={t("catalog.colActive")} hint={t("catalog.activeHint")} checked={form.isActive} disabled={!editable} onChange={set("isActive")} />
+          {product && (
+            <div className="flex items-center gap-2 text-sm">
+              <span className="text-ocean-900/60">{t("catalog.colPublication")}:</span>
+              <Badge tone={PUBLICATION_TONE[product.publicationStatus]}>{t(`catalog.publication.${product.publicationStatus}`)}</Badge>
+            </div>
+          )}
+          {activeEditable ? (
+            <Switch label={t("catalog.colActive")} hint={t(published ? "catalog.activeHint" : "catalog.activatePublishes")} checked={form.isActive} onChange={set("isActive")} />
+          ) : (
+            <Notice>{t("catalog.draftNotice")}</Notice>
+          )}
         </section>
 
         <RuleError error={action.error} />
@@ -623,7 +670,8 @@ function ProductCostForm({ product, editable, initialCents, initialSupplier, mon
   const [amount, setAmount] = useState(moneyInput(initialCents));
   const [supplier, setSupplier] = useState(initialSupplier);
   const cents = parseMoney(amount);
-  const margin = cents !== null && !Number.isNaN(cents) ? product.priceCents - cents : null;
+  const price = product.priceCents;
+  const margin = price !== null && cents !== null && !Number.isNaN(cents) ? price - cents : null;
 
   return (
     <div className="space-y-3">
@@ -635,7 +683,7 @@ function ProductCostForm({ product, editable, initialCents, initialSupplier, mon
       {margin !== null && (
         <p className="text-sm">
           {t("catalog.cost.margin")}: <span className={`font-semibold tabular-nums ${margin < 0 ? "text-coral-600" : ""}`}>{money(margin)}</span>
-          {product.priceCents > 0 && <span className="text-ocean-900/60"> ({((margin / product.priceCents) * 100).toFixed(1)} %)</span>}
+          {price !== null && price > 0 && <span className="text-ocean-900/60"> ({((margin / price) * 100).toFixed(1)} %)</span>}
         </p>
       )}
       {editable && (
