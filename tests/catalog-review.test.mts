@@ -84,6 +84,30 @@ describe("migración catalog_review", () => {
   });
 });
 
+describe("migraciones pendientes de Production y su reversa", () => {
+  const files = ["20261210002100_users_module", "20261210002200_catalog_review"];
+  it("cada migración es una sola transacción (begin … commit)", () => {
+    for (const f of files) {
+      const sql = read(`supabase/migrations/${f}.sql`);
+      assert.equal(sql.match(/^begin;/gm)?.length, 1, f);
+      assert.equal(sql.match(/^commit;/gm)?.length, 1, f);
+      assert.ok(sql.indexOf("begin;") < sql.search(/^(alter|insert|create|update|delete|drop) /m), `${f}: begin antes del primer cambio`);
+      assert.match(sql.trimEnd(), /commit;$/, f);
+    }
+  });
+  it("cada reversa es transaccional, se niega si perdería datos y limpia su versión", () => {
+    for (const f of files) {
+      const sql = read(`supabase/rollbacks/${f}.down.sql`);
+      assert.match(sql, /^begin;/m, f);
+      assert.match(sql.trimEnd(), /commit;$/, f);
+      assert.match(sql, /reversa_bloqueada/, f);
+      assert.ok(sql.includes(`version = '${f.slice(0, 14)}'`), f);
+      assert.doesNotMatch(sql, /\bcascade\b/i, `${f}: sin CASCADE`);
+      assert.doesNotMatch(sql, /(delete from|truncate)\s+public\.(products|orders|order_items|payments|tax_profiles)\b/i, f);
+    }
+  });
+});
+
 describe("servidor del catálogo", () => {
   const remote = read("src/services/admin/remote/catalog.ts");
   it("publicar exige catalog.publish en el servidor", () => {

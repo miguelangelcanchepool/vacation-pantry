@@ -23,6 +23,10 @@
 --       precio; desactivar un producto no toca pedidos ni historial.
 -- ===========================================================================
 
+-- Todo el archivo es una sola transacción: si una sentencia falla, no queda
+-- ningún cambio (ni permiso, ni columnas, ni restricciones).
+begin;
+
 -- ---------------------------------------------------------------------------
 -- 1. Permiso nuevo
 -- ---------------------------------------------------------------------------
@@ -157,3 +161,5 @@ for each row execute function private.guard_product_review();
 -- La regla de precios existente (products_guard_prices) sigue aplicando al
 -- editar: cambiar o borrar precio, precio de comparación o perfil fiscal exige
 -- prices.write.
+
+commit;
