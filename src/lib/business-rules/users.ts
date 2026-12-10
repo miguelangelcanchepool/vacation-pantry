@@ -1,15 +1,18 @@
 /**
- * Administradores (V2 4.8 y 10.2).
+ * Usuarios del portal (V2 4.8 y 10.2; migración users_module).
  *
- * - Solo `users.manage` (Owner) invita, activa o desactiva administradores.
- * - Desde el panel nadie crea, degrada, desactiva ni elimina a un Owner: eso
- *   requiere un procedimiento protegido. Así siempre queda un Owner activo.
- * - Nadie se desactiva a sí mismo.
+ * - Solo `users.manage` (Owner) invita, asigna roles, activa, desactiva y
+ *   restablece accesos.
+ * - Nadie crea, asigna ni se convierte en Owner desde el panel, ni modifica,
+ *   desactiva o restablece a un Owner. Así siempre queda un Owner activo.
+ * - Nadie actúa sobre su propia cuenta (rol, estado ni acceso).
+ *
+ * La base repite estas reglas (funciones admin_* y triggers).
  */
 import { can, type AdminRole } from "@/lib/admin/permissions";
 import { fail, ok, type RuleResult } from "./result";
 
-export type UserAction = "invite" | "activate" | "deactivate" | "change_role";
+export type UserAction = "invite" | "activate" | "deactivate" | "change_role" | "reset_access";
 
 export function checkUserAction(input: {
   actorRole: AdminRole;

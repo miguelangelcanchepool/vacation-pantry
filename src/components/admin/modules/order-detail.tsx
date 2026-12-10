@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { useAdminCan, useAdminRole } from "@/components/admin/runtime";
+import { useAdminCan } from "@/components/admin/runtime";
 import { useLocale, useTranslations } from "next-intl";
 import { Badge } from "@/components/admin/ui/badge";
 import { Button, ButtonLink } from "@/components/admin/ui/button";
@@ -57,7 +57,6 @@ export function OrderDetailView({ orderNumber }: { orderNumber: string }) {
   const locale = useLocale();
   const money = useMoney();
   const text = useLocalized();
-  const role = useAdminRole();
   const adminCan = useAdminCan();
   const { data, loading } = useServiceQuery(() => ordersService.getOrderDetail(orderNumber), orderNumber);
   const action = useServiceAction();
@@ -75,7 +74,7 @@ export function OrderDetailView({ orderNumber }: { orderNumber: string }) {
   }
 
   const { order, items } = data;
-  const transitions = manualTransitions(order.status, role);
+  const transitions = manualTransitions(order.status, adminCan);
   const operating = order.status === "preparing" || order.status === "awaiting_substitution_approval";
   const canOperate = adminCan("orders.operate");
   const openSubstitution = (item: OrderItem) => data.substitutions.find((request) => request.orderItemId === item.id && request.status === "pending");

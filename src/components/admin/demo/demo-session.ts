@@ -14,28 +14,28 @@
  * este archivo dejará de usarse.
  */
 import { useSyncExternalStore } from "react";
-import { isAdminRole, type AdminRole } from "@/lib/admin/permissions";
+import { isDemoRole, type DemoRole } from "@/lib/admin/permissions";
 
 export type DemoChange = { id: number; label: string; at: number };
 
 type DemoState = {
-  role: AdminRole;
+  role: DemoRole;
   changes: readonly DemoChange[];
   resetVersion: number;
 };
 
 const ROLE_KEY = "vp-admin-demo-role";
-const DEFAULT_ROLE: AdminRole = "admin";
+const DEFAULT_ROLE: DemoRole = "admin";
 const SERVER_STATE: DemoState = { role: DEFAULT_ROLE, changes: [], resetVersion: 0 };
 
 let state: DemoState | null = null;
 let nextChangeId = 1;
 const listeners = new Set<() => void>();
 
-function readInitialRole(): AdminRole {
+function readInitialRole(): DemoRole {
   try {
     const stored = window.sessionStorage.getItem(ROLE_KEY);
-    return isAdminRole(stored) ? stored : DEFAULT_ROLE;
+    return isDemoRole(stored) ? stored : DEFAULT_ROLE;
   } catch {
     return DEFAULT_ROLE;
   }
@@ -56,7 +56,7 @@ function subscribe(listener: () => void) {
   return () => listeners.delete(listener);
 }
 
-export function setDemoRole(role: AdminRole) {
+export function setDemoRole(role: DemoRole) {
   try {
     window.sessionStorage.setItem(ROLE_KEY, role);
   } catch {

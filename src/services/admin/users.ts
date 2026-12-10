@@ -1,16 +1,59 @@
 /**
- * Servicio de administradores. Solo el Owner (`users.manage`) invita,
- * activa o desactiva; nadie toca a un Owner desde el panel.
+ * Servicio de usuarios del portal. Solo el Owner (`users.manage`) invita,
+ * asigna roles, activa, desactiva y restablece accesos; nadie toca a un Owner.
  *
- * DEMO: invitar solo agrega un registro en memoria. No se envía ningún correo
- * ni se crea una cuenta en Supabase Auth.
+ * SUPABASE: enlaces de acceso de un solo uso que vencen (remote/users.ts).
+ * DEMO: invitar solo agrega un registro en memoria; enlaces, roles y permisos
+ * configurables solo existen en modo Supabase.
  */
 import { checkUserAction } from "@/lib/business-rules";
 import { commitDemoChange, demoActor, newDemoId } from "./_demo/db";
 import { db, failure, notFound, snapshot, success } from "./core";
-import type { AdminUser, ServiceResult } from "./types";
+import type { Permission } from "@/lib/admin/permissions";
+import type { AccessLink, AdminUser, IssuedAccessLink, ServiceResult } from "./types";
 import { afterWrite, isSupabaseMode, unwrap } from "./mode";
-import { listUsersRemote, setUserActiveRemote } from "./remote/people";
+import {
+  getAdminPermissionsRemote,
+  inviteUserRemote,
+  listAccessLinksRemote,
+  listUsersRemote,
+  resetUserAccessRemote,
+  revokeAccessLinkRemote,
+  setAdminPermissionRemote,
+  setUserActiveRemote,
+  setUserRoleRemote,
+} from "./remote/users";
+
+const LIVE_ONLY = { ok: false, code: "unavailable" } as const;
+
+export async function listAccessLinks(): Promise<AccessLink[]> {
+  return isSupabaseMode() ? unwrap(await listAccessLinksRemote()) : [];
+}
+
+/** Invitación por enlace (Supabase). Devuelve la URL que el Owner envía. */
+export async function inviteUser(input: { fullName: string; email: string; role: string; locale: string }): Promise<ServiceResult<IssuedAccessLink>> {
+  return isSupabaseMode() ? afterWrite(await inviteUserRemote(input)) : LIVE_ONLY;
+}
+
+export async function resetUserAccess(userId: string, locale: string): Promise<ServiceResult<IssuedAccessLink>> {
+  return isSupabaseMode() ? afterWrite(await resetUserAccessRemote(userId, locale)) : LIVE_ONLY;
+}
+
+export async function revokeAccessLink(linkId: string): Promise<ServiceResult> {
+  return isSupabaseMode() ? afterWrite(await revokeAccessLinkRemote(linkId)) : LIVE_ONLY;
+}
+
+export async function setUserRole(userId: string, role: string): Promise<ServiceResult> {
+  return isSupabaseMode() ? afterWrite(await setUserRoleRemote(userId, role)) : LIVE_ONLY;
+}
+
+export async function getAdminPermissions(): Promise<Permission[]> {
+  return isSupabaseMode() ? unwrap(await getAdminPermissionsRemote()) : [];
+}
+
+export async function setAdminPermission(permission: Permission, granted: boolean): Promise<ServiceResult> {
+  return isSupabaseMode() ? afterWrite(await setAdminPermissionRemote(permission, granted)) : LIVE_ONLY;
+}
 
 export async function listUsers(): Promise<AdminUser[]> {
   if (isSupabaseMode()) return unwrap(await listUsersRemote());

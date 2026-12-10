@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { useAdminCan, useAdminRole } from "@/components/admin/runtime";
+import { useAdminCan } from "@/components/admin/runtime";
 import { useLocale, useTranslations } from "next-intl";
 import { Button } from "@/components/admin/ui/button";
 import { Drawer } from "@/components/admin/ui/drawer";
@@ -26,7 +26,6 @@ export function DeliveriesView() {
   const t = useTranslations("Admin");
   const locale = useLocale();
   const text = useLocalized();
-  const role = useAdminRole();
   const adminCan = useAdminCan();
   const { data } = useServiceQuery(() => deliveriesService.listDeliveries());
   const action = useServiceAction();
@@ -79,7 +78,7 @@ export function DeliveriesView() {
                 </h2>
                 <ul className="divide-y divide-ocean-900/[0.07]">
                   {items.map((row) => {
-                    const transitions = manualTransitions(row.order.status, role).filter((item) => item.to !== "cancelled");
+                    const transitions = manualTransitions(row.order.status, adminCan).filter((item) => item.to !== "cancelled");
                     const editable = !["delivered", "out_for_delivery"].includes(row.order.status);
                     return (
                       <li key={row.order.id} className="grid gap-3 px-5 py-4 lg:grid-cols-[8rem_1fr_auto] lg:items-center">

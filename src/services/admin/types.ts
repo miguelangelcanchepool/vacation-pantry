@@ -435,6 +435,22 @@ export type DemoDatabase = {
   audit: AuditEntry[];
 };
 
+/** Enlace de acceso (invitación o restablecimiento). El token nunca se lista. */
+export type AccessLink = {
+  id: string;
+  kind: "invitation" | "reset";
+  email: string;
+  fullName: string;
+  role: AdminRole | null;
+  userId: string | null;
+  expiresAt: string;
+  createdAt: string;
+  status: "pending" | "used" | "revoked" | "expired";
+};
+
+/** Enlace recién emitido: la URL con el token solo se muestra esta vez. */
+export type IssuedAccessLink = { url: string; expiresAt: string; email: string; kind: AccessLink["kind"] };
+
 /** Respuesta de una operación de escritura. */
 export type ServiceResult<T = void> =
   | { ok: true; data: T }

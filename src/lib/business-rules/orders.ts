@@ -6,7 +6,7 @@
  * Supabase, la misma tabla debe reflejarse en
  * `private.transition_order_status()`; la interfaz nunca es la autoridad.
  */
-import { can, type AdminRole, type Permission } from "@/lib/admin/permissions";
+import { allows, can, type AdminRole, type Permission, type PermissionCheck } from "@/lib/admin/permissions";
 import type { OrderStatus } from "@/lib/admin/statuses";
 import { fail, ok, type RuleResult } from "./result";
 
@@ -64,9 +64,9 @@ export function findTransition(from: OrderStatus, to: OrderStatus): OrderTransit
 }
 
 /** Transiciones manuales que un rol puede ejecutar desde un estado (para la interfaz). */
-export function manualTransitions(from: OrderStatus, role: AdminRole): OrderTransition[] {
+export function manualTransitions(from: OrderStatus, check: PermissionCheck): OrderTransition[] {
   return ORDER_TRANSITIONS.filter(
-    (rule) => rule.from === from && rule.trigger === "manual" && rule.permission !== null && can(role, rule.permission),
+    (rule) => rule.from === from && rule.trigger === "manual" && rule.permission !== null && allows(check, rule.permission),
   );
 }
 
