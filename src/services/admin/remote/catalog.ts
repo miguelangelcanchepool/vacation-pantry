@@ -725,6 +725,15 @@ export async function getProductCostRemote(productId: string): Promise<ServiceRe
   );
 }
 
+/** Precio de compra de todos los productos (product_id → centavos) para el listado. Solo costs.read; RLS filtra igual. */
+export async function listProductCostsRemote(): Promise<ServiceResult<Record<string, number>>> {
+  const context = await remoteContext("costs.read");
+  if (!context.ok) return context.failure;
+  const { data, error } = await context.supabase.from("product_cost_estimates").select("product_id, estimated_cost_cents");
+  if (error) return dbFailure(error, "Leer product_cost_estimates");
+  return ok(Object.fromEntries((data ?? []).map((row) => [row.product_id as string, Number(row.estimated_cost_cents)])));
+}
+
 /** Alta o cambio del costo estimado (upsert por product_id). Solo costs.write. */
 export async function setProductCostRemote(productId: string, input: ProductCostInput): Promise<ServiceResult> {
   const context = await remoteContext("costs.write");

@@ -247,6 +247,9 @@ export function ProductsView() {
   const isLive = useAdminRuntime().mode === "supabase";
   const { data, error } = useServiceQuery(() => catalogService.listProducts());
   const { data: categories } = useServiceQuery(() => catalogService.listCategories());
+  // Precio de compra: solo con costs.read (RLS lo exige igual); sin permiso no se consulta ni se muestra la columna.
+  const costVisible = can("costs.read");
+  const { data: costs } = useServiceQuery(() => (costVisible ? catalogService.listProductCosts() : Promise.resolve(null)), costVisible ? "costs" : "");
   const action = useServiceAction();
   const [query, setQuery] = useState("");
   const [category, setCategory] = useState("all");
@@ -298,10 +301,22 @@ export function ProductsView() {
     },
     {
       key: "price",
-      header: t("catalog.colPrice"),
+      header: t(costVisible ? "catalog.colSalePrice" : "catalog.colPrice"),
       align: "right",
-      cell: (row) => (row.priceCents === null ? <Badge tone="warning">{t("catalog.noPrice")}</Badge> : money(row.priceCents)),
+      cell: (row) => (row.priceCents === null ? <Badge tone="warning">{t("catalog.noPrice")}</Badge> : <span className="font-semibold text-ocean-950">{money(row.priceCents)}</span>),
     },
+    ...(costVisible
+      ? [{
+          key: "purchase",
+          header: t("catalog.colPurchasePrice"),
+          align: "right",
+          cell: (row: ProductRow) => {
+            if (!costs) return <span className="text-ocean-900/40">…</span>;
+            const cents = costs[row.id];
+            return cents === undefined ? <Badge tone="neutral">{t("catalog.noCost")}</Badge> : <span className="text-ocean-900/70">{money(cents)}</span>;
+          },
+        } satisfies Column<ProductRow>]
+      : []),
     {
       key: "publication",
       header: t("catalog.colPublication"),

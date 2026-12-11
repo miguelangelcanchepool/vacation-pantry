@@ -43,6 +43,7 @@ import {
   getCatalogOptionsRemote,
   getProductCostRemote,
   listCategoriesRemote,
+  listProductCostsRemote,
   listProductsRemote,
   removeProductImageRemote,
   setCategoryActiveRemote,
@@ -471,6 +472,13 @@ export async function getProductCost(productId: string): Promise<ProductCostEsti
   if (isSupabaseMode()) return unwrap(await getProductCostRemote(productId));
   if (!allowed("costs.read")) return null;
   return snapshot(db().productCosts.find((row) => row.productId === productId) ?? null);
+}
+
+/** Precio de compra por producto para el listado (product_id → centavos). Sin costs.read: vacío, sin consultar. */
+export async function listProductCosts(): Promise<Record<string, number>> {
+  if (isSupabaseMode()) return unwrap(await listProductCostsRemote());
+  if (!allowed("costs.read")) return {};
+  return Object.fromEntries(db().productCosts.map((row) => [row.productId, row.estimatedCostCents]));
 }
 
 export async function setProductCost(productId: string, input: ProductCostInput): Promise<ServiceResult> {

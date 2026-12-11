@@ -150,3 +150,35 @@ describe("Checkout: tarjeta próximamente (solo informativo)", () => {
     assert.deepEqual(find(en), { title: "Credit or debit card", badge: "Coming soon", text: "Very soon you will be able to pay securely with your credit or debit card." });
   });
 });
+
+describe("Listado de productos: columna Precio de compra", () => {
+  const view = read("src/components/admin/modules/catalog.tsx");
+  const remote = read("src/services/admin/remote/catalog.ts");
+  const service = read("src/services/admin/catalog.ts");
+  it("solo con costs.read se consulta y se muestra la columna", () => {
+    assert.match(view, /const costVisible = can\("costs\.read"\);/);
+    assert.match(view, /costVisible \? catalogService\.listProductCosts\(\) : Promise\.resolve\(null\)/);
+    assert.match(view, /\.\.\.\(costVisible\s*\? \[\{\s*key: "purchase"/);
+    assert.match(remote, /listProductCostsRemote[\s\S]*?remoteContext\("costs\.read"\)[\s\S]*?\.from\("product_cost_estimates"\)\.select\("product_id, estimated_cost_cents"\)/);
+    assert.match(service, /listProductCosts\(\)[\s\S]*?if \(!allowed\("costs\.read"\)\) return \{\};/);
+  });
+  it("es solo lectura: el listado no escribe precios", () => {
+    const fn = remote.slice(remote.indexOf("export async function listProductCostsRemote"), remote.indexOf("/** Alta o cambio del costo estimado"));
+    assert.doesNotMatch(fn, /upsert|insert|update|delete/);
+  });
+  it("venta y compra se distinguen, en MXN, y «Sin costo» cuando falta", () => {
+    assert.match(view, /t\(costVisible \? "catalog\.colSalePrice" : "catalog\.colPrice"\)/);
+    assert.match(view, /<Badge tone="neutral">\{t\("catalog\.noCost"\)\}<\/Badge> : <span className="text-ocean-900\/70">\{money\(cents\)\}<\/span>/);
+    const es = JSON.parse(read("src/i18n/messages/admin/es.json")).catalog;
+    const en = JSON.parse(read("src/i18n/messages/admin/en.json")).catalog;
+    assert.deepEqual([es.colSalePrice, es.colPurchasePrice, es.noCost], ["Precio de venta", "Precio de compra", "Sin costo"]);
+    assert.deepEqual([en.colSalePrice, en.colPurchasePrice, en.noCost], ["Sale price", "Purchase price", "No cost"]);
+  });
+  it("la tienda y las páginas del cliente no leen costos", () => {
+    const hits = (dir: string): string[] => readdirSync(new URL(`../${dir}`, import.meta.url), { withFileTypes: true }).flatMap((entry) =>
+      entry.isDirectory() ? hits(`${dir}/${entry.name}`) : /\.(ts|tsx)$/.test(entry.name) && /product_cost_estimates|order_item_cost_estimates|listProductCosts/.test(read(`${dir}/${entry.name}`).replace(/\/\*[\s\S]*?\*\/|\/\/.*$/gm, "")) ? [`${dir}/${entry.name}`] : []);
+    const found = [...hits("src/app"), ...hits("src/components"), ...hits("src/services"), ...hits("src/lib")]
+      .filter((file) => !/^src\/(components\/admin|services\/admin)\//.test(file));
+    assert.deepEqual(found, []);
+  });
+});

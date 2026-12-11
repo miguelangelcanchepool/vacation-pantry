@@ -624,6 +624,9 @@
     "colProduct": "Product",
     "colCategory": "Category",
     "colPrice": "Price",
+    "colSalePrice": "Sale price",
+    "colPurchasePrice": "Purchase price",
+    "noCost": "No cost",
     "colAvailability": "Availability",
     "colActive": "Active",
     "availability": {
