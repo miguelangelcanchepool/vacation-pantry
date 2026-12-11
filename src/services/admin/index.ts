@@ -22,7 +22,7 @@ export type { ActionError } from "./hooks";
 export { configureServiceMode, isSupabaseMode } from "./mode";
 export type { DashboardAlert, DashboardData, LiveOverview } from "./dashboard";
 export type { OrderDetail, OrderSummary } from "./orders";
-export type { PaymentRow } from "./payments";
+export type { PaymentRow, PaymentWhatsApp } from "./payments";
 export type { SubstitutionRow } from "./substitutions";
 export type { DeliveryRow } from "./deliveries";
 export type { CatalogOptions, CategoryInput, CategoryRow, ImageUpload, ImportRowResult, ImportSummary, ProductInput, ProductRow } from "./catalog";

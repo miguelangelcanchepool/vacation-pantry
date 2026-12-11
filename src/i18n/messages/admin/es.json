@@ -606,7 +606,19 @@
     "refundBankReference": "Referencia bancaria del reembolso",
     "refundMarkDone": "Registrar reembolso realizado",
     "refundMarkFailed": "Marcar como fallido",
-    "refundSendGateway": "Enviar reembolso a Mercado Pago"
+    "refundSendGateway": "Enviar reembolso a Mercado Pago",
+    "whatsapp": {
+      "title": "Avisar al cliente por WhatsApp",
+      "prepareHint": "Abre WhatsApp con un mensaje de pago confirmado y un enlace privado de seguimiento. Tú pulsas Enviar. Generar un mensaje nuevo reemplaza el enlace enviado antes por WhatsApp; el enlace original del cliente sigue funcionando.",
+      "prepare": "Preparar mensaje de WhatsApp",
+      "message": "Mensaje",
+      "open": "Abrir WhatsApp",
+      "copy": "Copiar mensaje",
+      "copied": "Mensaje copiado",
+      "blocked": "El navegador no abrió WhatsApp. Pulsa «Abrir WhatsApp» o copia el mensaje. El pago ya quedó confirmado.",
+      "invalidPhone": "No se pudo interpretar el teléfono del cliente para WhatsApp. Copia el mensaje y envíalo manualmente. El pago ya quedó confirmado.",
+      "privacy": "El enlace es privado: compártelo solo con el cliente de este pedido."
+    }
   },
   "catalog": {
     "colProduct": "Producto",

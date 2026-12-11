@@ -606,7 +606,19 @@
     "refundBankReference": "Bank refund reference",
     "refundMarkDone": "Record completed refund",
     "refundMarkFailed": "Mark as failed",
-    "refundSendGateway": "Send refund to Mercado Pago"
+    "refundSendGateway": "Send refund to Mercado Pago",
+    "whatsapp": {
+      "title": "Notify the customer on WhatsApp",
+      "prepareHint": "Opens WhatsApp with a payment-confirmed message and a private tracking link. You press Send. Preparing a new message replaces the link sent earlier on WhatsApp; the customer’s original link keeps working.",
+      "prepare": "Prepare WhatsApp message",
+      "message": "Message",
+      "open": "Open WhatsApp",
+      "copy": "Copy message",
+      "copied": "Message copied",
+      "blocked": "The browser did not open WhatsApp. Press “Open WhatsApp” or copy the message. The payment is already confirmed.",
+      "invalidPhone": "The customer’s phone number could not be read for WhatsApp. Copy the message and send it manually. The payment is already confirmed.",
+      "privacy": "The link is private: share it only with this order’s customer."
+    }
   },
   "catalog": {
     "colProduct": "Product",

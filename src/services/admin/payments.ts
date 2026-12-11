@@ -166,3 +166,7 @@ export async function failRefund(refundId: string): Promise<ServiceResult> {
   if (isSupabaseMode()) return afterWrite(await failRefundRemote(refundId));
   return { ok: false, code: "unavailable" };
 }
+
+/** Aviso de pago confirmado por WhatsApp (wa.me); ver payment-whatsapp.ts. */
+export { preparePaymentWhatsApp } from "./payment-whatsapp";
+export type { PaymentWhatsApp } from "./payment-whatsapp";
