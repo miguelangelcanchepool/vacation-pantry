@@ -3,8 +3,8 @@ import { readFileSync } from "node:fs";
 import { describe, it } from "node:test";
 import type { CustomerOrder } from "../src/lib/orders/customer-types";
 import { buildOrderConfirmationMessage, SUPPORT_EMAIL, SUPPORT_WHATSAPP } from "../src/lib/email/order-confirmation-message";
-
-import { readOrderEmailConfig } from "../src/lib/email/order-email-config";
+import { clearGmailTokenCache, sendGmailMessage } from "../src/lib/email/gmail-api";
+import { GMAIL_SEND_URL, GOOGLE_TOKEN_URL, readOrderEmailConfig, type GmailApiConfig } from "../src/lib/email/order-email-config";
 
 const read = (path: string) => readFileSync(new URL(`../${path}`, import.meta.url), "utf8");
 
@@ -122,19 +122,43 @@ describe("correo de confirmación: escapado", () => {
 });
 
 describe("correo de confirmación: configuración", () => {
-  const BASE = { ORDER_EMAIL_ENABLED: "true", GMAIL_SMTP_USER: "tienda@example.com", GMAIL_SMTP_APP_PASSWORD: "abcd efgh ijkl mnop" } as unknown as NodeJS.ProcessEnv;
+  const BASE = {
+    ORDER_EMAIL_ENABLED: "true",
+    GMAIL_SENDER: "tienda@example.com",
+    GMAIL_OAUTH_CLIENT_ID: "cliente-prueba.apps.googleusercontent.com",
+    GMAIL_OAUTH_CLIENT_SECRET: "secreto-ficticio",
+    GMAIL_OAUTH_REFRESH_TOKEN: "refresh-ficticio",
+  } as unknown as NodeJS.ProcessEnv;
+  const env = (extra: Record<string, string>) => ({ ...BASE, ...extra }) as unknown as NodeJS.ProcessEnv;
   it("apagado sin ORDER_EMAIL_ENABLED=true (las invitaciones no lo encienden)", () => {
-    assert.equal(readOrderEmailConfig({ ...BASE, ORDER_EMAIL_ENABLED: "" } as NodeJS.ProcessEnv), null);
-    assert.equal(readOrderEmailConfig({ ...BASE, ORDER_EMAIL_ENABLED: "", INVITE_EMAIL_ENABLED: "true" } as NodeJS.ProcessEnv), null);
+    assert.equal(readOrderEmailConfig(env({ ORDER_EMAIL_ENABLED: "" })), null);
+    assert.equal(readOrderEmailConfig(env({ ORDER_EMAIL_ENABLED: "", INVITE_EMAIL_ENABLED: "true" })), null);
   });
-  it("apagado si falta usuario o contraseña", () => {
-    assert.equal(readOrderEmailConfig({ ...BASE, GMAIL_SMTP_USER: "" } as NodeJS.ProcessEnv), null);
-    assert.equal(readOrderEmailConfig({ ...BASE, GMAIL_SMTP_APP_PASSWORD: " " } as NodeJS.ProcessEnv), null);
+  it("apagado si falta el remitente o cualquier credencial OAuth", () => {
+    for (const name of ["GMAIL_SENDER", "GMAIL_OAUTH_CLIENT_ID", "GMAIL_OAUTH_CLIENT_SECRET", "GMAIL_OAUTH_REFRESH_TOKEN"]) {
+      assert.equal(readOrderEmailConfig(env({ [name]: " " })), null, name);
+    }
+    assert.equal(readOrderEmailConfig(env({ GMAIL_SENDER: "no-es-correo" })), null);
   });
-  it("Gmail por defecto, 465 con TLS, contraseña sin espacios, remitente de la cuenta", () => {
+  it("endpoints de Google por defecto y remitente de la cuenta", () => {
     const c = readOrderEmailConfig(BASE);
     assert.ok(c);
-    assert.deepEqual([c.host, c.port, c.secure, c.pass, c.from], ["smtp.gmail.com", 465, true, "abcdefghijklmnop", "Vacation Pantry <tienda@example.com>"]);
+    assert.deepEqual([c.tokenUrl, c.sendUrl, c.from], [GOOGLE_TOKEN_URL, GMAIL_SEND_URL, "Vacation Pantry <tienda@example.com>"]);
+    assert.equal(GOOGLE_TOKEN_URL, "https://oauth2.googleapis.com/token");
+    assert.equal(GMAIL_SEND_URL, "https://gmail.googleapis.com/gmail/v1/users/me/messages/send");
+  });
+  it("el servidor simulado solo se acepta en local y en esta máquina", () => {
+    const local = { GMAIL_OAUTH_TOKEN_URL: "http://127.0.0.1:4455/token", GMAIL_API_SEND_URL: "http://localhost:4455/send" };
+    const c = readOrderEmailConfig(env(local));
+    assert.deepEqual([c?.tokenUrl, c?.sendUrl], ["http://127.0.0.1:4455/token", "http://localhost:4455/send"]);
+    const deployments: Array<Record<string, string>> = [{ VERCEL_ENV: "production" }, { VERCEL_ENV: "preview" }, { APP_ENV: "production" }];
+    for (const deployed of deployments) {
+      const d = readOrderEmailConfig(env({ ...local, ...deployed }));
+      assert.deepEqual([d?.tokenUrl, d?.sendUrl], [GOOGLE_TOKEN_URL, GMAIL_SEND_URL], JSON.stringify(deployed));
+    }
+    for (const bad of ["https://evil.example.com/token", "http://127.0.0.1.evil.com/t", "http://u:p@127.0.0.1/t", "file:///etc/passwd"]) {
+      assert.equal(readOrderEmailConfig(env({ GMAIL_OAUTH_TOKEN_URL: bad }))?.tokenUrl, GOOGLE_TOKEN_URL, bad);
+    }
   });
   it("sin configuración no envía ni consulta nada", () => {
     const sender = read("src/lib/email/order-confirmation-email.ts");
@@ -159,8 +183,9 @@ describe("correo de confirmación: integración con el checkout", () => {
     const logs = [...sender.matchAll(/console\.(?:error|warn|log|info)\(([^;]*)\);/g)].map((m) => m[1]);
     assert.ok(logs.length >= 3);
     for (const args of logs) assert.match(args, /^"\[email\] [^"]+", \{ (error|reason)(: "[a-z_]+")? \}$/, args);
-    assert.match(sender, /logger: false/);
-    assert.match(sender, /debug: false/);
+    const gmail = read("src/lib/email/gmail-api.ts");
+    assert.doesNotMatch(gmail, /console\./, "gmail-api.ts no registra nada");
+    assert.match(gmail, /logger: false, debug: false/);
   });
   it("destinatario e importes salen de la base", () => {
     assert.match(sender, /getCustomerOrder\(input\.orderNumber, input\.accessToken\)/);
@@ -168,6 +193,118 @@ describe("correo de confirmación: integración con el checkout", () => {
   });
   it(".env.example documenta las variables sin valores", () => {
     const example = read(".env.example");
-    for (const name of ["ORDER_EMAIL_ENABLED", "ORDER_EMAIL_FROM", "ORDER_SMTP_HOST", "ORDER_SMTP_PORT"]) assert.match(example, new RegExp(`^${name}=$`, "m"));
+    const names = ["ORDER_EMAIL_ENABLED", "GMAIL_SENDER", "GMAIL_OAUTH_CLIENT_ID", "GMAIL_OAUTH_CLIENT_SECRET", "GMAIL_OAUTH_REFRESH_TOKEN", "ORDER_EMAIL_FROM", "GMAIL_OAUTH_TOKEN_URL", "GMAIL_API_SEND_URL"];
+    for (const name of names) assert.match(example, new RegExp(`^${name}=$`, "m"));
+  });
+});
+
+describe("correo de confirmación: Gmail API (servidor de Google simulado)", () => {
+  const CONFIG: GmailApiConfig = {
+    clientId: "cliente-prueba",
+    clientSecret: "SECRETO-CLIENTE-XYZ",
+    refreshToken: "REFRESH-TOKEN-XYZ",
+    sender: "tienda@example.com",
+    from: "Vacation Pantry <tienda@example.com>",
+    tokenUrl: "http://127.0.0.1:1/token",
+    sendUrl: "http://127.0.0.1:1/send",
+  };
+  const MESSAGE = { to: "cliente@example.com", subject: "Recibimos tu pedido VP-000123 · Vacation Pantry", text: "Hola, Ana", html: "<p>Hola, Ana &amp; Co</p>" };
+
+  type Call = { url: string; init: RequestInit };
+  /** Google simulado: cada respuesta del guion se usa en orden. */
+  function fakeGoogle(script: Array<{ status: number; body?: unknown } | Error>) {
+    const calls: Call[] = [];
+    const fetch = async (url: string, init: RequestInit) => {
+      calls.push({ url, init });
+      const next = script.shift();
+      if (!next) throw new Error("llamada inesperada");
+      if (next instanceof Error) throw next;
+      return new Response(JSON.stringify(next.body ?? {}), { status: next.status, headers: { "content-type": "application/json" } });
+    };
+    return { calls, fetch };
+  }
+  const token = (access: string, expires = 3599) => ({ status: 200, body: { access_token: access, expires_in: expires, token_type: "Bearer", scope: "https://www.googleapis.com/auth/gmail.send" } });
+
+  it("renueva el access token con el refresh token y envía por users.messages.send", async () => {
+    clearGmailTokenCache();
+    const google = fakeGoogle([token("ACCESS-1"), { status: 200, body: { id: "m1" } }]);
+    assert.deepEqual(await sendGmailMessage(CONFIG, MESSAGE, { fetch: google.fetch }), { status: "sent" });
+    const [tokenCall, sendCall] = google.calls;
+    assert.equal(tokenCall.url, CONFIG.tokenUrl);
+    assert.equal(tokenCall.init.method, "POST");
+    const form = new URLSearchParams(String(tokenCall.init.body));
+    assert.deepEqual(Object.fromEntries(form), { grant_type: "refresh_token", client_id: "cliente-prueba", client_secret: "SECRETO-CLIENTE-XYZ", refresh_token: "REFRESH-TOKEN-XYZ" });
+    assert.equal(sendCall.url, CONFIG.sendUrl);
+    assert.equal((sendCall.init.headers as Record<string, string>).authorization, "Bearer ACCESS-1");
+    assert.equal(tokenCall.init.redirect, "error");
+    assert.equal(sendCall.init.redirect, "error");
+  });
+
+  it("el mensaje enviado es el mismo correo: remitente, destinatario, asunto, texto y HTML", async () => {
+    clearGmailTokenCache();
+    const google = fakeGoogle([token("ACCESS-1"), { status: 200 }]);
+    await sendGmailMessage(CONFIG, MESSAGE, { fetch: google.fetch });
+    const raw = JSON.parse(String(google.calls[1].init.body)).raw as string;
+    assert.match(raw, /^[A-Za-z0-9_-]+$/, "base64url sin relleno");
+    const mime = Buffer.from(raw, "base64url").toString("utf8");
+    assert.match(mime, /^From: Vacation Pantry <tienda@example\.com>$/m);
+    assert.match(mime, /^To: cliente@example\.com$/m);
+    assert.match(mime, /^Subject: =\?UTF-8\?Q\?Recibimos_tu_pedido_VP-000123/m);
+    assert.match(mime, /multipart\/alternative/);
+    assert.match(mime, /Content-Type: text\/plain; charset=utf-8[\s\S]*Hola, Ana/);
+    assert.match(mime, /Content-Type: text\/html; charset=utf-8[\s\S]*<p>Hola, Ana &amp; Co<\/p>/);
+    assert.doesNotMatch(mime, /SECRETO|REFRESH|ACCESS-1/);
+  });
+
+  it("reutiliza el access token hasta poco antes de vencer y después lo renueva", async () => {
+    clearGmailTokenCache();
+    let clock = 1_000_000;
+    const now = () => clock;
+    const google = fakeGoogle([token("ACCESS-1", 3600), { status: 200 }, { status: 200 }, token("ACCESS-2", 3600), { status: 200 }]);
+    await sendGmailMessage(CONFIG, MESSAGE, { fetch: google.fetch, now });
+    clock += 30 * 60_000;
+    await sendGmailMessage(CONFIG, MESSAGE, { fetch: google.fetch, now });
+    clock += 30 * 60_000;
+    await sendGmailMessage(CONFIG, MESSAGE, { fetch: google.fetch, now });
+    assert.deepEqual(google.calls.map((c) => c.url.endsWith("/token") ? "token" : "send"), ["token", "send", "send", "token", "send"]);
+    assert.equal((google.calls[4].init.headers as Record<string, string>).authorization, "Bearer ACCESS-2");
+  });
+
+  it("si Google rechaza el access token (401), renueva y reintenta una sola vez", async () => {
+    clearGmailTokenCache();
+    const google = fakeGoogle([token("ACCESS-1"), { status: 401 }, token("ACCESS-2"), { status: 200 }]);
+    assert.deepEqual(await sendGmailMessage(CONFIG, MESSAGE, { fetch: google.fetch }), { status: "sent" });
+    clearGmailTokenCache();
+    const again = fakeGoogle([token("ACCESS-1"), { status: 401 }, token("ACCESS-2"), { status: 401 }]);
+    assert.deepEqual(await sendGmailMessage(CONFIG, MESSAGE, { fetch: again.fetch }), { status: "failed", error: "auth_failed" });
+    assert.equal(again.calls.length, 4);
+  });
+
+  it("errores de Google se reducen a un código corto, sin lanzar", async () => {
+    const cases: Array<[Array<{ status: number; body?: unknown } | Error>, string]> = [
+      [[{ status: 400, body: { error: "invalid_grant", error_description: "Token has been expired or revoked." } }], "auth_failed"],
+      [[{ status: 401, body: { error: "invalid_client" } }], "auth_failed"],
+      [[{ status: 200, body: {} }], "auth_failed"],
+      [[{ status: 503 }], "connection_failed"],
+      [[token("A"), { status: 403, body: { error: { message: "Request had insufficient authentication scopes." } } }], "auth_failed"],
+      [[token("A"), { status: 400 }], "rejected"],
+      [[token("A"), { status: 429 }], "rejected"],
+      [[token("A"), { status: 500 }], "connection_failed"],
+      [[new TypeError("fetch failed")], "connection_failed"],
+      [[Object.assign(new Error("timeout"), { name: "TimeoutError" })], "timeout"],
+    ];
+    for (const [script, error] of cases) {
+      clearGmailTokenCache();
+      const google = fakeGoogle([...script]);
+      const outcome = await sendGmailMessage(CONFIG, MESSAGE, { fetch: google.fetch });
+      assert.deepEqual(outcome, { status: "failed", error }, JSON.stringify(script));
+      assert.doesNotMatch(JSON.stringify(outcome), /SECRETO|REFRESH|ACCESS|invalid_grant|scopes/);
+    }
+  });
+
+  it("solo pide el permiso gmail.send en la documentación y nunca mail.google.com", () => {
+    const sources = read("src/lib/email/gmail-api.ts") + read("src/lib/email/order-email-config.ts") + read(".env.example");
+    assert.match(sources, /gmail\.send/);
+    assert.doesNotMatch(sources, /https:\/\/mail\.google\.com\//);
   });
 });

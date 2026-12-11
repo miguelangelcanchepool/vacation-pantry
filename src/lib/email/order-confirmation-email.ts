@@ -1,15 +1,15 @@
 import "server-only";
-import nodemailer from "nodemailer";
 import { siteUrl, trackingPath } from "@/lib/checkout/server";
 import { getCustomerOrder } from "@/lib/orders/customer";
 import { createSupabaseSecretClient } from "@/lib/supabase/admin";
-import { classifySmtpError, type EmailOutcome } from "./access-link-email";
+import type { EmailOutcome } from "./access-link-email";
+import { sendGmailMessage } from "./gmail-api";
 import { buildOrderConfirmationMessage } from "./order-confirmation-message";
 import { readOrderEmailConfig } from "./order-email-config";
 
 /**
- * Correo automático de confirmación de pedido (Gmail SMTP con contraseña de
- * aplicación). Lo programa placeOrder solo cuando la base acaba de crear el
+ * Correo automático de confirmación de pedido (Gmail API con OAuth 2.0,
+ * permiso gmail.send; el access token se renueva solo). Lo programa placeOrder solo cuando la base acaba de crear el
  * pedido (created === true), así que un reintento con la misma llave de
  * idempotencia no lo repite.
  *
@@ -20,7 +20,8 @@ import { readOrderEmailConfig } from "./order-email-config";
  * - Credenciales solo desde variables de entorno (ver .env.example).
  * - Destinatario e importes salen de la base, no del navegador.
  * - No se registra el destinatario, el pedido, el cuerpo ni el enlace privado
- *   de seguimiento: solo un código de error corto. Logger de nodemailer apagado.
+ *   de seguimiento: solo un código de error corto. Tampoco el client secret,
+ *   el refresh token ni el access token (gmail-api.ts no registra nada).
  */
 
 export type OrderEmailOutcome = EmailOutcome | { status: "skipped"; reason: "order_not_found" | "no_recipient" };
@@ -51,31 +52,12 @@ export async function sendOrderConfirmationEmail(input: { orderNumber: string; a
       trackingUrl: `${siteUrl()}${trackingPath(order.locale === "en" ? "en" : input.locale, order.orderNumber, input.accessToken)}`,
     });
 
-    const local = config.host === "127.0.0.1" || config.host === "localhost";
-    const transport = nodemailer.createTransport({
-      host: config.host,
-      port: config.port,
-      secure: config.secure,
-      // Fuera de 465, exigir STARTTLS; solo un servidor de pruebas local puede omitirlo.
-      requireTLS: !config.secure && !local,
-      ignoreTLS: local && !config.secure,
-      auth: { user: config.user, pass: config.pass },
-      logger: false,
-      debug: false,
-      connectionTimeout: 10_000,
-      greetingTimeout: 10_000,
-      socketTimeout: 15_000,
-    });
-    try {
-      await transport.sendMail({ from: config.from, to, subject: message.subject, text: message.text, html: message.html });
-      return { status: "sent" };
-    } catch (cause) {
-      const error = classifySmtpError(cause);
+    const outcome = await sendGmailMessage(config, { to, subject: message.subject, text: message.text, html: message.html });
+    if (outcome.status === "failed") {
+      const error = outcome.error;
       console.error("[email] confirmación de pedido falló", { error });
-      return { status: "failed", error };
-    } finally {
-      transport.close();
     }
+    return outcome;
   } catch {
     console.error("[email] confirmación de pedido falló", { error: "send_failed" });
     return { status: "failed", error: "send_failed" };
