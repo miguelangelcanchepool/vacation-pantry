@@ -16,6 +16,7 @@ export * as peopleService from "./people";
 export * as settingsService from "./settings";
 export * as usersService from "./users";
 export * as auditService from "./audit";
+export * as reportsService from "./reports";
 export type * from "./types";
 export { useServiceQuery, useServiceAction, getDemoDbVersion, subscribeDemoDb } from "./hooks";
 export type { ActionError } from "./hooks";

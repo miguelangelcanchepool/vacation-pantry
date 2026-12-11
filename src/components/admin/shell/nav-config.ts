@@ -8,6 +8,7 @@ import type { Permission } from "@/lib/admin/permissions";
  */
 export type NavKey =
   | "dashboard"
+  | "reports"
   | "orders"
   | "deliveries"
   | "substitutions"
@@ -32,7 +33,10 @@ export const ADMIN_HOME = "/admin";
 export const navGroups: NavGroup[] = [
   {
     key: "general",
-    items: [{ key: "dashboard", href: ADMIN_HOME, icon: "dashboard", permission: "reports.read" }],
+    items: [
+      { key: "dashboard", href: ADMIN_HOME, icon: "dashboard", permission: "reports.read" },
+      { key: "reports", href: "/admin/reports", icon: "reports", permission: "reports.read" },
+    ],
   },
   {
     key: "operations",

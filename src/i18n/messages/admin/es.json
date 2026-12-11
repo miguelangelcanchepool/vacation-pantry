@@ -46,6 +46,7 @@
       "system": "Sistema"
     },
     "dashboard": "Dashboard",
+    "reports": "Reportes",
     "orders": "Pedidos",
     "deliveries": "Entregas",
     "substitutions": "Sustituciones",
@@ -127,6 +128,10 @@
     "audit": {
       "title": "Auditoría",
       "description": "Historial de cambios administrativos. Solo lectura."
+    },
+    "reports": {
+      "title": "Reportes de ventas",
+      "description": "Ventas cobradas, pedidos, productos más vendidos y utilidad bruta del periodo."
     }
   },
   "permission": {
@@ -1281,5 +1286,102 @@
     "doneReset": "Contraseña actualizada",
     "doneSubtitle": "Inicia sesión con tu correo y la contraseña nueva.",
     "goToLogin": "Ir a iniciar sesión"
+  },
+  "reports": {
+    "period": {
+      "label": "Periodo",
+      "today": "Hoy",
+      "yesterday": "Ayer",
+      "last7": "Últimos 7 días",
+      "thisMonth": "Este mes",
+      "lastMonth": "Mes anterior",
+      "custom": "Personalizado",
+      "from": "Desde",
+      "to": "Hasta",
+      "apply": "Aplicar",
+      "range": "Del {from} al {to}",
+      "basis": "Por fecha de creación del pedido (hora de Cancún). Importes en MXN con IVA incluido.",
+      "errors": {
+        "invalidDate": "Escribe fechas válidas.",
+        "inverted": "La fecha inicial debe ser anterior o igual a la final.",
+        "tooLong": "El periodo máximo es de un año."
+      }
+    },
+    "kpi": {
+      "collected": "Ventas cobradas",
+      "collectedHint": "Solo pedidos pagados, menos reembolsos",
+      "orders": "Pedidos",
+      "ordersHint": "Creados en el periodo",
+      "other": "{count, plural, one {# en otro estado de pago} other {# en otro estado de pago}}",
+      "paid": "Pedidos pagados",
+      "paidHint": "Con pago aprobado",
+      "pending": "Pendientes de pago",
+      "pendingHint": "{amount} por cobrar (no se suma a ventas)",
+      "cancelled": "Cancelados",
+      "cancelledHint": "No cuentan como venta",
+      "cost": "Costo de productos vendidos",
+      "costComplete": "Costo histórico de todas las líneas",
+      "costIncomplete": "{count, plural, one {# línea sin costo histórico} other {# líneas sin costo histórico}}",
+      "profit": "Utilidad bruta",
+      "profitIncomplete": "Utilidad bruta (incompleta)",
+      "margin": "Margen bruto {pct}",
+      "noMargin": "Sin margen: no hay ventas con costo"
+    },
+    "chart": {
+      "title": "Ventas cobradas por día",
+      "max": "Día más alto: {amount}",
+      "empty": "Sin ventas cobradas en el periodo.",
+      "paidOrders": "{count, plural, one {# pedido pagado} other {# pedidos pagados}}"
+    },
+    "profit": {
+      "title": "Utilidad bruta",
+      "sales": "Importe de venta",
+      "costedSales": "Importe con costo registrado",
+      "pendingSales": "Importe con costo pendiente",
+      "cost": "Costo histórico de compra",
+      "profit": "Utilidad bruta calculada",
+      "profitIncomplete": "Utilidad bruta (incompleta)",
+      "margin": "Margen bruto",
+      "badgeComplete": "Calculada",
+      "badgeIncomplete": "Incompleta",
+      "complete": "Utilidad calculada: todas las líneas vendidas tienen costo histórico.",
+      "incomplete": "Utilidad incompleta: {count, plural, one {# línea vendida no tiene} other {# líneas vendidas no tienen}} costo histórico ({amount}). No se estima su costo: la utilidad y el margen solo consideran las líneas con costo.",
+      "formula": "Utilidad bruta = importe de venta − costo histórico de compra. Margen bruto = utilidad ÷ importe de venta × 100. Se usa el costo guardado en cada línea al crear el pedido, nunca el precio de compra actual.",
+      "noLines": "Sin ventas de productos en el periodo.",
+      "noAccess": "Los costos y la utilidad bruta solo los ven los usuarios con permiso de costos y rentabilidad."
+    },
+    "products": {
+      "title": "Productos más vendidos",
+      "hint": "Productos de pedidos pagados (sin líneas no disponibles, sustituidas o retiradas).",
+      "sortBy": "Ordenar por",
+      "byQuantity": "Cantidad",
+      "bySales": "Importe",
+      "colProduct": "Producto",
+      "colCategory": "Categoría",
+      "colQuantity": "Cantidad vendida",
+      "colSales": "Importe vendido",
+      "colCost": "Costo histórico",
+      "colProfit": "Utilidad bruta",
+      "costPending": "Costo pendiente",
+      "partial": "{count, plural, one {# línea sin costo} other {# líneas sin costo}}",
+      "empty": "Sin productos vendidos en el periodo."
+    },
+    "export": {
+      "csv": "Descargar CSV",
+      "xlsx": "Descargar Excel",
+      "sheets": {
+        "summary": "Resumen",
+        "daily": "Ventas por día",
+        "products": "Productos"
+      },
+      "metric": "Indicador",
+      "value": "Valor",
+      "period": "Periodo",
+      "date": "Fecha",
+      "otherOrders": "Pedidos en otro estado de pago",
+      "pendingAmount": "Importe pendiente de pago",
+      "pendingLines": "Líneas con costo pendiente",
+      "status": "Utilidad"
+    }
   }
 }

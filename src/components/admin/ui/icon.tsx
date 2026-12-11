@@ -4,6 +4,7 @@
  */
 const paths = {
   dashboard: "M4 13h6V4H4v9zM14 20h6v-9h-6v9zM4 20h6v-4H4v4zM14 4v4h6V4h-6z",
+  reports: "M4 20h16M7 16v-5M12 16V6M17 16v-8",
   orders: "M6 3h12l1 4v13a1 1 0 01-1 1H6a1 1 0 01-1-1V7l1-4zM5 7h14M9 11h6M9 15h4",
   deliveries: "M3 6h11v10H3zM14 9h4l3 3v4h-7M7.5 19a1.5 1.5 0 100-3 1.5 1.5 0 000 3zM17.5 19a1.5 1.5 0 100-3 1.5 1.5 0 000 3z",
   substitutions: "M7 4L4 7l3 3M4 7h12a4 4 0 014 4M17 20l3-3-3-3M20 17H8a4 4 0 01-4-4",

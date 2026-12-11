@@ -46,6 +46,7 @@
       "system": "System"
     },
     "dashboard": "Dashboard",
+    "reports": "Reports",
     "orders": "Orders",
     "deliveries": "Deliveries",
     "substitutions": "Substitutions",
@@ -127,6 +128,10 @@
     "audit": {
       "title": "Audit log",
       "description": "History of administrative changes. Read-only."
+    },
+    "reports": {
+      "title": "Sales reports",
+      "description": "Collected sales, orders, best-selling products and gross profit for the period."
     }
   },
   "permission": {
@@ -1281,5 +1286,102 @@
     "doneReset": "Password updated",
     "doneSubtitle": "Sign in with your email and the new password.",
     "goToLogin": "Go to sign in"
+  },
+  "reports": {
+    "period": {
+      "label": "Period",
+      "today": "Today",
+      "yesterday": "Yesterday",
+      "last7": "Last 7 days",
+      "thisMonth": "This month",
+      "lastMonth": "Last month",
+      "custom": "Custom",
+      "from": "From",
+      "to": "To",
+      "apply": "Apply",
+      "range": "From {from} to {to}",
+      "basis": "By order creation date (Cancún time). Amounts in MXN, VAT included.",
+      "errors": {
+        "invalidDate": "Enter valid dates.",
+        "inverted": "The start date must be on or before the end date.",
+        "tooLong": "The maximum period is one year."
+      }
+    },
+    "kpi": {
+      "collected": "Collected sales",
+      "collectedHint": "Paid orders only, minus refunds",
+      "orders": "Orders",
+      "ordersHint": "Created in the period",
+      "other": "{count, plural, one {# with another payment status} other {# with another payment status}}",
+      "paid": "Paid orders",
+      "paidHint": "With an approved payment",
+      "pending": "Awaiting payment",
+      "pendingHint": "{amount} to collect (not added to sales)",
+      "cancelled": "Cancelled",
+      "cancelledHint": "Not counted as sales",
+      "cost": "Cost of goods sold",
+      "costComplete": "Historical cost for every line",
+      "costIncomplete": "{count, plural, one {# line without historical cost} other {# lines without historical cost}}",
+      "profit": "Gross profit",
+      "profitIncomplete": "Gross profit (incomplete)",
+      "margin": "Gross margin {pct}",
+      "noMargin": "No margin: no sales with a cost"
+    },
+    "chart": {
+      "title": "Collected sales per day",
+      "max": "Highest day: {amount}",
+      "empty": "No collected sales in the period.",
+      "paidOrders": "{count, plural, one {# paid order} other {# paid orders}}"
+    },
+    "profit": {
+      "title": "Gross profit",
+      "sales": "Sales amount",
+      "costedSales": "Amount with recorded cost",
+      "pendingSales": "Amount with pending cost",
+      "cost": "Historical purchase cost",
+      "profit": "Calculated gross profit",
+      "profitIncomplete": "Gross profit (incomplete)",
+      "margin": "Gross margin",
+      "badgeComplete": "Calculated",
+      "badgeIncomplete": "Incomplete",
+      "complete": "Calculated profit: every line sold has a historical cost.",
+      "incomplete": "Incomplete profit: {count, plural, one {# line sold has} other {# lines sold have}} no historical cost ({amount}). Its cost is not estimated: profit and margin only include lines with a cost.",
+      "formula": "Gross profit = sales amount − historical purchase cost. Gross margin = profit ÷ sales amount × 100. Uses the cost saved on each line when the order was created, never the current purchase price.",
+      "noLines": "No product sales in the period.",
+      "noAccess": "Costs and gross profit are only visible to users with cost and profitability permissions."
+    },
+    "products": {
+      "title": "Best-selling products",
+      "hint": "Products from paid orders (excluding unavailable, substituted or removed lines).",
+      "sortBy": "Sort by",
+      "byQuantity": "Quantity",
+      "bySales": "Amount",
+      "colProduct": "Product",
+      "colCategory": "Category",
+      "colQuantity": "Quantity sold",
+      "colSales": "Amount sold",
+      "colCost": "Historical cost",
+      "colProfit": "Gross profit",
+      "costPending": "Cost pending",
+      "partial": "{count, plural, one {# line without cost} other {# lines without cost}}",
+      "empty": "No products sold in the period."
+    },
+    "export": {
+      "csv": "Download CSV",
+      "xlsx": "Download Excel",
+      "sheets": {
+        "summary": "Summary",
+        "daily": "Sales per day",
+        "products": "Products"
+      },
+      "metric": "Metric",
+      "value": "Value",
+      "period": "Period",
+      "date": "Date",
+      "otherOrders": "Orders with another payment status",
+      "pendingAmount": "Amount awaiting payment",
+      "pendingLines": "Lines with pending cost",
+      "status": "Profit"
+    }
   }
 }
