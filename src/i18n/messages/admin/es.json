@@ -641,7 +641,7 @@
     "sku": "SKU",
     "taxProfile": "Perfil fiscal",
     "updatedAt": "Actualizado",
-    "priceTitle": "Precio al público",
+    "priceTitle": "Precios",
     "priceHint": "Precio actual {price} (IVA incluido cuando aplique). Cambiarlo no afecta pedidos existentes.",
     "updatePrice": "Actualizar precio",
     "availabilityHint": "No disponible: se muestra pero no se puede agregar. Descontinuado: no se muestra.",
@@ -679,7 +679,7 @@
     "slugHint": "Minúsculas, números y guiones. Se propone a partir del nombre.",
     "descriptionEs": "Descripción (es)",
     "descriptionEn": "Descripción (en)",
-    "priceMxn": "Precio al público (MXN)",
+    "priceMxn": "Precio de venta al público (MXN)",
     "priceHintForm": "Precio final con IVA incluido cuando aplique. Cambiarlo no afecta pedidos existentes.",
     "pricesLocked": "Tu rol no puede cambiar precios ni perfil fiscal.",
     "compareAt": "Precio anterior (MXN)",
@@ -721,13 +721,16 @@
       "saved": "Guardado"
     },
     "cost": {
-      "title": "Costo estimado",
-      "hint": "Privado: solo lo ven cuentas con permiso de costos. Margen de referencia = precio al público − costo, antes de impuestos y comisiones.",
-      "estimated": "Costo estimado por unidad (MXN)",
+      "title": "Precio de compra",
+      "hint": "Privado: lo que Vacation Pantry paga al proveedor. No aparece en la tienda, el carrito ni el checkout; solo lo ven cuentas con permiso de costos. Margen de referencia = precio de venta − precio de compra, antes de impuestos y comisiones.",
+      "estimated": "Precio de compra por unidad (MXN)",
       "supplier": "Proveedor preferido",
-      "none": "Aún no tiene costo estimado.",
+      "none": "Aún no tiene precio de compra.",
       "margin": "Margen de referencia",
-      "save": "Guardar costo"
+      "save": "Guardar costo",
+      "readOnly": "Solo lectura: cambiar el precio de compra requiere el permiso de costos.",
+      "required": "Escribe el precio de compra; no se puede dejar vacío una vez capturado.",
+      "savedProductOnly": "El producto se guardó, pero el precio de compra no. Vuelve a guardar para intentarlo de nuevo."
     }
   },
   "coupons": {
@@ -1219,6 +1222,7 @@
     "ruleProducts": "Cada tamaño o presentación es un producto independiente, con su propio SKU, precio y unidad.",
     "ruleTax": "Usa perfiles fiscales reales definidos por el contador: los perfiles DEMO se rechazan.",
     "rulePhotos": "Las fotos se agregan después desde la ficha de cada producto.",
+    "rulePrices": "Precios en pesos (MXN) con punto decimal, por ejemplo 14.50: price_mxn es el precio de venta al público y purchase_price_mxn es lo que pagas al proveedor (privado, opcional; vacío no cambia el que ya está guardado).",
     "template": "Descargar plantilla",
     "choose": "Elegir archivo CSV",
     "checking": "Revisando el archivo…",
@@ -1237,12 +1241,15 @@
       "invalidValue": "Valor no válido",
       "required": "Dato obligatorio",
       "duplicateInFile": "Repetido en el archivo",
+      "duplicateColumn": "Columna repetida en el encabezado",
       "categoryNotFound": "La categoría (slug) no existe",
       "taxProfileNotFound": "El perfil fiscal no existe o está inactivo",
       "taxProfileDemo": "Perfil fiscal DEMO: no se permite en el catálogo real",
       "taxProfileNotReady": "Perfil sin tasa vigente o con cuota por litro: clasifícalo en Perfiles fiscales",
       "duplicateSlug": "El slug ya lo usa otro producto",
       "pricesForbidden": "Cambiar precios requiere el permiso prices.write",
+      "costsForbidden": "Cargar precio de compra requiere el permiso de costos (costs.write)",
+      "costSaveFailed": "El producto se guardó, pero el precio de compra no; vuelve a importar la fila",
       "forbidden": "Sin permiso",
       "saveFailed": "No se pudo guardar"
     }

@@ -257,6 +257,11 @@
     "noSlots": "No hay horarios disponibles para esa fecha. Prueba con otro día.",
     "dateBlocked": "Ese día no realizamos entregas. Elige otra fecha.",
     "noPaymentMethods": "Por ahora no hay métodos de pago disponibles.",
+    "cardSoon": {
+      "title": "Tarjeta de crédito o débito",
+      "badge": "Próximamente",
+      "text": "Muy pronto podrás pagar tus compras con tarjeta de crédito o débito."
+    },
     "methods": {
       "mercadopago": {
         "title": "Tarjeta o saldo Mercado Pago",

@@ -257,6 +257,11 @@
     "noSlots": "No delivery times are available for that date. Try another day.",
     "dateBlocked": "We don't deliver on that day. Choose another date.",
     "noPaymentMethods": "No payment methods are available right now.",
+    "cardSoon": {
+      "title": "Credit or debit card",
+      "badge": "Coming soon",
+      "text": "Very soon you will be able to pay securely with your credit or debit card."
+    },
     "methods": {
       "mercadopago": {
         "title": "Card or Mercado Pago balance",

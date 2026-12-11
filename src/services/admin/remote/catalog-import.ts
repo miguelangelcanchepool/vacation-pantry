@@ -10,6 +10,9 @@
  *   las define el contador; los perfiles de demostración no se usan en
  *   operación real).
  * - Las fotos se suben después desde la ficha del producto.
+ * - Precio de compra (purchase_price_mxn): va al costo privado del producto
+ *   (product_cost_estimates, RLS costs.write). Sin ese permiso la fila que lo
+ *   traiga se rechaza; vacío no modifica el costo guardado.
  */
 import { updateTag } from "next/cache";
 import { checkProduct } from "@/lib/business-rules";
@@ -60,6 +63,7 @@ export async function importCatalogRemote(rows: CatalogImportRow[], apply: boole
   // Importar crea productos con precio: publicados solo con catalog.publish
   // (si no, quedan en borrador e inactivos para que el Owner los apruebe).
   const canPublish = account.permissions.includes("catalog.publish");
+  const canCost = account.permissions.includes("costs.write");
 
   const results: ImportRowResult[] = [];
   let changed = false;
@@ -123,6 +127,10 @@ export async function importCatalogRemote(rows: CatalogImportRow[], apply: boole
       fail("pricesForbidden");
       continue;
     }
+    if (row.purchasePriceCents !== null && (!canCost || !Number.isInteger(row.purchasePriceCents) || row.purchasePriceCents < 0)) {
+      fail(canCost ? "invalidValue" : "costsForbidden");
+      continue;
+    }
 
     const columns = {
       category_id: input.categoryId,
@@ -162,6 +170,16 @@ export async function importCatalogRemote(rows: CatalogImportRow[], apply: boole
     const id = String(write.data?.[0]?.id ?? "");
     slugOwner.set(row.slug, id);
     if (!current) bySku.set(row.sku.toUpperCase(), { id, sku: row.sku, slug: row.slug, price_cents: row.priceCents, compare_at_price_cents: row.compareAtPriceCents, tax_profile_id: input.taxProfileId, publication_status: String(columns.publication_status ?? "draft") });
+    if (row.purchasePriceCents !== null) {
+      // Solo las columnas enviadas: el proveedor preferido guardado se conserva.
+      const cost = await supabase
+        .from("product_cost_estimates")
+        .upsert({ product_id: id, estimated_cost_cents: row.purchasePriceCents, updated_by: account.id }, { onConflict: "product_id" });
+      if (cost.error) {
+        fail("costSaveFailed");
+        continue;
+      }
+    }
     results.push({ line: row.line, sku: row.sku, action: current ? "update" : "create" });
   }
 

@@ -142,7 +142,8 @@ describe("Formularios del catálogo tras guardar", () => {
       const end = body.indexOf("\n  return (");
       const head = body.slice(0, end);
       assert.match(head, /useSingleSubmit\(\)/, editor);
-      assert.match(head, /if \(result\.ok\) onSaved\(\)/, editor);
+      // Se cierra solo tras guardar bien (el producto, además, tras guardar su precio de compra).
+      assert.match(head, /if \(result\.ok\) onSaved\(\)|if \(!result\.ok\) return;[\s\S]*\r?\n    onSaved\(\);\r?\n  \}\);/, editor);
       assert.doesNotMatch(head, /onCreated/, editor);
     }
     assert.match(catalog, /t\("catalog\.savedToast"\)/);

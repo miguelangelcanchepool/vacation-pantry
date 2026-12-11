@@ -3,6 +3,12 @@
  * producto independiente: cada tamaño o presentación va en su propia fila,
  * con su SKU, precio y unidad (no hay variantes).
  *
+ * Precios (en pesos, con hasta 2 decimales; se guardan en centavos):
+ * - price_mxn: precio de venta al público (el que ya usa la tienda).
+ * - purchase_price_mxn: precio de compra al proveedor (opcional, nunca
+ *   negativo). Se guarda en el costo privado del producto
+ *   (product_cost_estimates): nunca llega a la tienda. Vacío = no se toca.
+ *
  * Código puro (sin base de datos) para poder probarlo; la importación la hace
  * el servidor con la sesión del administrador.
  */
@@ -19,6 +25,7 @@ export const CATALOG_CSV_COLUMNS = [
   "unit_label_en",
   "price_mxn",
   "compare_at_price_mxn",
+  "purchase_price_mxn",
   "brand",
   "description_es",
   "description_en",
@@ -40,6 +47,13 @@ export const REQUIRED_COLUMNS = [
 
 export const MAX_IMPORT_ROWS = 1000;
 
+/** Nombres alternativos aceptados en el encabezado (sale_price = price_mxn). */
+const COLUMN_ALIASES: Record<string, string> = {
+  sale_price: "price_mxn",
+  sale_price_mxn: "price_mxn",
+  purchase_price: "purchase_price_mxn",
+};
+
 export type CatalogImportRow = {
   line: number;
   sku: string;
@@ -50,6 +64,8 @@ export type CatalogImportRow = {
   unitLabel: { es: string; en: string };
   priceCents: number;
   compareAtPriceCents: number | null;
+  /** Precio de compra al proveedor; null = la fila no lo trae (no se modifica). */
+  purchasePriceCents: number | null;
   brand: string | null;
   description: { es: string; en: string };
   maxPerOrder: number | null;
@@ -124,7 +140,12 @@ export function readCatalogRows(table: string[][]): { rows: CatalogImportRow[]; 
   const rows: CatalogImportRow[] = [];
   if (table.length === 0) return { rows, errors: [{ line: 1, sku: null, code: "emptyFile" }] };
 
-  const header = table[0].map((cell) => cell.trim().toLowerCase());
+  const header = table[0].map((cell) => {
+    const name = cell.trim().toLowerCase();
+    return COLUMN_ALIASES[name] ?? name;
+  });
+  const repeated = header.find((name, index) => name !== "" && header.indexOf(name) !== index);
+  if (repeated) return { rows, errors: [{ line: 1, sku: null, code: "duplicateColumn", column: repeated }] };
   for (const column of REQUIRED_COLUMNS) {
     if (!header.includes(column)) errors.push({ line: 1, sku: null, code: "missingColumn", column });
   }
@@ -155,6 +176,9 @@ export function readCatalogRows(table: string[][]): { rows: CatalogImportRow[]; 
     const compareRaw = get("compare_at_price_mxn");
     const compareAtPriceCents = compareRaw ? parsePriceToCents(compareRaw) : null;
     if (compareRaw && (compareAtPriceCents === null || compareAtPriceCents <= priceCents)) return fail("invalidValue", "compare_at_price_mxn");
+    const purchaseRaw = get("purchase_price_mxn");
+    const purchasePriceCents = purchaseRaw ? parsePriceToCents(purchaseRaw) : null;
+    if (purchaseRaw && purchasePriceCents === null) return fail("invalidValue", "purchase_price_mxn");
 
     const maxRaw = get("max_per_order");
     const maxPerOrder = maxRaw ? Number(maxRaw) : null;
@@ -177,6 +201,7 @@ export function readCatalogRows(table: string[][]): { rows: CatalogImportRow[]; 
       unitLabel: { es: get("unit_label_es"), en: get("unit_label_en") },
       priceCents,
       compareAtPriceCents,
+      purchasePriceCents,
       brand: get("brand") || null,
       description: { es: get("description_es"), en: get("description_en") },
       maxPerOrder,
@@ -203,6 +228,7 @@ export function catalogCsvTemplate(): string {
     "600 ml",
     "14.50",
     "",
+    "9.80",
     "Ciel",
     "",
     "",

@@ -305,6 +305,20 @@ function RealCheckout({ lines, options }: { lines: ResolvedLine[]; options: Chec
                   </span>
                 </label>
               ))}
+              {/* Solo informativo: no es un método de pago. Deshabilitado y sin name, nunca se envía. */}
+              {!options.paymentMethods.includes("mercadopago") && (
+                <div
+                  aria-disabled="true"
+                  className="flex cursor-not-allowed items-start gap-3 rounded-xl border border-dashed border-ocean-900/15 bg-shell-100/60 px-4 py-3 text-sm text-ocean-900/55"
+                >
+                  <input type="radio" disabled tabIndex={-1} aria-hidden="true" className="mt-0.5" />
+                  <span>
+                    <span className="font-semibold">{t("cardSoon.title")}</span>{" "}
+                    <span className="ml-1 rounded-full bg-ocean-900/10 px-2 py-0.5 text-[11px] font-semibold uppercase tracking-wide">{t("cardSoon.badge")}</span>
+                    <span className="block text-xs">{t("cardSoon.text")}</span>
+                  </span>
+                </div>
+              )}
             </div>
           )}
           {paymentMethod === "bank_transfer" && (

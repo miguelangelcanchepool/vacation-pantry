@@ -641,7 +641,7 @@
     "sku": "SKU",
     "taxProfile": "Tax profile",
     "updatedAt": "Updated",
-    "priceTitle": "Retail price",
+    "priceTitle": "Prices",
     "priceHint": "Current price {price} (tax included where applicable). Changing it does not affect existing orders.",
     "updatePrice": "Update price",
     "availabilityHint": "Unavailable: shown but cannot be added. Discontinued: not shown.",
@@ -679,7 +679,7 @@
     "slugHint": "Lowercase letters, numbers and hyphens. Suggested from the name.",
     "descriptionEs": "Description (es)",
     "descriptionEn": "Description (en)",
-    "priceMxn": "Retail price (MXN)",
+    "priceMxn": "Retail sale price (MXN)",
     "priceHintForm": "Final price, VAT included when applicable. Changing it does not affect existing orders.",
     "pricesLocked": "Your role cannot change prices or the tax profile.",
     "compareAt": "Previous price (MXN)",
@@ -721,13 +721,16 @@
       "saved": "Saved"
     },
     "cost": {
-      "title": "Estimated cost",
-      "hint": "Private: only accounts with cost permissions can see it. Reference margin = retail price − cost, before taxes and fees.",
-      "estimated": "Estimated cost per unit (MXN)",
+      "title": "Purchase price",
+      "hint": "Private: what Vacation Pantry pays the supplier. It never appears in the store, cart or checkout; only accounts with cost permissions can see it. Reference margin = sale price − purchase price, before taxes and fees.",
+      "estimated": "Purchase price per unit (MXN)",
       "supplier": "Preferred supplier",
-      "none": "No estimated cost yet.",
+      "none": "No purchase price yet.",
       "margin": "Reference margin",
-      "save": "Save cost"
+      "save": "Save cost",
+      "readOnly": "Read only: changing the purchase price requires the costs permission.",
+      "required": "Enter the purchase price; it cannot be left empty once set.",
+      "savedProductOnly": "The product was saved, but the purchase price was not. Save again to retry."
     }
   },
   "coupons": {
@@ -1219,6 +1222,7 @@
     "ruleProducts": "Each size or pack is an independent product with its own SKU, price and unit.",
     "ruleTax": "Use real tax profiles defined by the accountant: DEMO profiles are rejected.",
     "rulePhotos": "Photos are added afterwards from each product page.",
+    "rulePrices": "Prices in pesos (MXN) with a decimal point, e.g. 14.50: price_mxn is the retail sale price and purchase_price_mxn is what you pay the supplier (private, optional; empty keeps the one already saved).",
     "template": "Download template",
     "choose": "Choose CSV file",
     "checking": "Checking the file…",
@@ -1237,12 +1241,15 @@
       "invalidValue": "Invalid value",
       "required": "Required",
       "duplicateInFile": "Repeated in the file",
+      "duplicateColumn": "Column repeated in the header",
       "categoryNotFound": "Category (slug) not found",
       "taxProfileNotFound": "Tax profile not found or inactive",
       "taxProfileDemo": "DEMO tax profile: not allowed in the real catalog",
       "taxProfileNotReady": "Profile without a current rate or with a per-liter quota: classify it in Tax profiles",
       "duplicateSlug": "Slug already used by another product",
       "pricesForbidden": "Changing prices requires prices.write",
+      "costsForbidden": "Loading a purchase price requires the costs permission (costs.write)",
+      "costSaveFailed": "The product was saved, but the purchase price was not; import the row again",
       "forbidden": "Not allowed",
       "saveFailed": "Could not be saved"
     }

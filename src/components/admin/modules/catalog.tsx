@@ -469,6 +469,22 @@ function ProductEditor({ product, onClose, onSaved }: { product: ProductRow | nu
   const published = product?.publicationStatus === "published";
   // Activar un producto sin publicar lo publica: solo quien tiene catalog.publish.
   const activeEditable = editable && (published || canPublish);
+  // Precio de compra (privado, product_cost_estimates): se ve con costs.read y
+  // se cambia con costs.write. Nunca forma parte del producto público.
+  const money = useMoney();
+  const costVisible = can("costs.read");
+  const costEditable = editable && can("costs.write");
+  const { data: cost, loading: costLoading } = useServiceQuery(
+    () => (product && costVisible ? catalogService.getProductCost(product.id) : Promise.resolve(null)),
+    product?.id ?? "new",
+  );
+  const [purchase, setPurchase] = useState<string | null>(null);
+  const [supplier, setSupplier] = useState<string | null>(null);
+  const [costError, setCostError] = useState<string | null>(null);
+  // Alta guardada pero precio de compra fallido: el siguiente guardado actualiza, no duplica.
+  const [savedId, setSavedId] = useState<string | null>(null);
+  const purchaseValue = purchase ?? moneyInput(cost?.estimatedCostCents ?? null);
+  const supplierValue = supplier ?? cost?.preferredSupplier ?? "";
   const set = <K extends keyof ProductForm>(key: K) => (value: ProductForm[K]) => setForm((current) => ({ ...current, [key]: value }));
   const field = (key: keyof ProductForm) => (event: { target: { value: string } }) => set(key)(event.target.value as never);
 
@@ -497,12 +513,35 @@ function ProductEditor({ product, onClose, onSaved }: { product: ProductRow | nu
       action.run(async () => ({ ok: false, code: "invalidValue" as const }));
       return;
     }
+    // Precio de compra: se valida antes de guardar nada. Vacío sin uno previo = no se captura.
+    setCostError(null);
+    const costTouched = costEditable && (purchase !== null || supplier !== null);
+    const costCents = parseMoney(purchaseValue);
+    const saveCost = costTouched && !(costCents === null && !cost && !supplierValue.trim());
+    if (saveCost && (costCents === null || !Number.isInteger(costCents) || costCents < 0)) {
+      if (costCents === null) setCostError(t("catalog.cost.required"));
+      else action.run(async () => ({ ok: false, code: "invalidValue" as const }));
+      return;
+    }
     // Guardado correcto: se cierra el editor (el listado se recarga solo). Con
     // error sigue abierto y lo muestra. Las fotografías se agregan al editarlo.
-    const result = await action.run<unknown>(() =>
-      product ? catalogService.updateProduct(product.id, input) : catalogService.createProduct(input),
+    const existingId = product?.id ?? savedId;
+    const result = await action.run<{ id: string } | void>(() =>
+      existingId ? catalogService.updateProduct(existingId, input) : catalogService.createProduct(input),
     );
-    if (result.ok) onSaved();
+    if (!result.ok) return;
+    const productId = existingId ?? (result.data as { id: string }).id;
+    if (saveCost) {
+      const costResult = await action.run(() =>
+        catalogService.setProductCost(productId, { estimatedCostCents: costCents as number, preferredSupplier: supplierValue }),
+      );
+      if (!costResult.ok) {
+        setSavedId(productId);
+        setCostError(t("catalog.cost.savedProductOnly"));
+        return;
+      }
+    }
+    onSaved();
   });
 
   // Productos nuevos: perfil predeterminado (IVA 16 %) hasta que se elija otro. Los DEMO no se ofrecen.
@@ -559,6 +598,20 @@ function ProductEditor({ product, onClose, onSaved }: { product: ProductRow | nu
               {taxProfiles.map((profile) => <option key={profile.id} value={profile.id}>{profile.code} · {profile.nameEs}</option>)}
             </SelectField>
           </div>
+          {costVisible && (
+            <PurchasePriceFields
+              loading={costLoading && Boolean(product)}
+              editable={costEditable}
+              purchase={purchaseValue}
+              supplier={supplierValue}
+              hasCost={Boolean(cost)}
+              saleCents={pricesEditable ? parseMoney(form.price) : (product?.priceCents ?? null)}
+              money={money}
+              error={costError}
+              onPurchase={setPurchase}
+              onSupplier={setSupplier}
+            />
+          )}
         </section>
 
         <section className="space-y-4 rounded-xl border border-ocean-900/10 p-4">
@@ -589,7 +642,6 @@ function ProductEditor({ product, onClose, onSaved }: { product: ProductRow | nu
           <>
             <ProductImages product={product} editable={editable} />
             <ProductHighlights product={product} editable={editable} />
-            {can("costs.read") && <ProductCost product={product} editable={can("costs.write")} />}
           </>
         ) : (
           <Notice>{t("catalog.images.afterCreate")}</Notice>
@@ -643,56 +695,48 @@ function ProductHighlights({ product, editable }: { product: ProductRow; editabl
   );
 }
 
-/** Costo estimado (privado). Margen de referencia: precio al público menos costo, sin impuestos ni comisiones. */
-function ProductCost({ product, editable }: { product: ProductRow; editable: boolean }) {
-  const t = useTranslations("Admin");
-  const money = useMoney();
-  const { data: cost, error, loading } = useServiceQuery(() => catalogService.getProductCost(product.id), product.id);
-  if (loading) return <Loading />;
-  return (
-    <section className="space-y-3 rounded-xl border border-ocean-900/10 p-4">
-      <div>
-        <h3 className="text-sm font-semibold">{t("catalog.cost.title")}</h3>
-        <p className="text-xs text-ocean-900/60">{t("catalog.cost.hint")}</p>
-      </div>
-      <RuleError error={error} />
-      <ProductCostForm key={cost?.updatedAt ?? "none"} product={product} editable={editable}
-        initialCents={cost?.estimatedCostCents ?? null} initialSupplier={cost?.preferredSupplier ?? ""} money={money} />
-    </section>
-  );
-}
-
-function ProductCostForm({ product, editable, initialCents, initialSupplier, money }: {
-  product: ProductRow; editable: boolean; initialCents: number | null; initialSupplier: string; money: (cents: number) => string;
+/**
+ * Precio de compra (privado): lo que Vacation Pantry paga al proveedor. Vive en
+ * product_cost_estimates (RLS costs.read / costs.write), nunca en el producto
+ * público. Margen de referencia = precio de venta − precio de compra.
+ */
+function PurchasePriceFields({ loading, editable, purchase, supplier, hasCost, saleCents, money, error, onPurchase, onSupplier }: {
+  loading: boolean;
+  editable: boolean;
+  purchase: string;
+  supplier: string;
+  hasCost: boolean;
+  saleCents: number | null;
+  money: (cents: number) => string;
+  error: string | null;
+  onPurchase: (value: string) => void;
+  onSupplier: (value: string) => void;
 }) {
   const t = useTranslations("Admin");
-  const action = useServiceAction();
-  const [amount, setAmount] = useState(moneyInput(initialCents));
-  const [supplier, setSupplier] = useState(initialSupplier);
-  const cents = parseMoney(amount);
-  const price = product.priceCents;
-  const margin = price !== null && cents !== null && !Number.isNaN(cents) ? price - cents : null;
-
+  if (loading) return <Loading />;
+  const cents = parseMoney(purchase);
+  const margin = saleCents !== null && !Number.isNaN(saleCents) && cents !== null && !Number.isNaN(cents) ? saleCents - cents : null;
   return (
-    <div className="space-y-3">
-      <div className="grid gap-3 sm:grid-cols-2">
-        <TextField label={t("catalog.cost.estimated")} inputMode="decimal" placeholder="0.00" value={amount} disabled={!editable} onChange={(event) => setAmount(event.target.value)} />
-        <TextField label={t("catalog.cost.supplier")} requirementLabel={t("common.optional")} value={supplier} disabled={!editable} onChange={(event) => setSupplier(event.target.value)} />
+    <div className="space-y-3 border-t border-ocean-900/10 pt-4">
+      <div>
+        <h4 className="text-sm font-semibold">{t("catalog.cost.title")}</h4>
+        <p className="text-xs text-ocean-900/60">{t("catalog.cost.hint")}</p>
       </div>
-      {initialCents === null && <p className="text-xs text-ocean-900/55">{t("catalog.cost.none")}</p>}
+      <div className="grid gap-4 sm:grid-cols-2">
+        <TextField label={t("catalog.cost.estimated")} requirementLabel={hasCost ? undefined : t("common.optional")} inputMode="decimal" placeholder="0.00"
+          value={purchase} disabled={!editable} onChange={(event) => onPurchase(event.target.value)} />
+        <TextField label={t("catalog.cost.supplier")} requirementLabel={t("common.optional")} value={supplier} disabled={!editable}
+          onChange={(event) => onSupplier(event.target.value)} />
+      </div>
+      {!hasCost && !purchase && <p className="text-xs text-ocean-900/55">{t("catalog.cost.none")}</p>}
+      {!editable && <p className="text-xs text-ocean-900/55">{t("catalog.cost.readOnly")}</p>}
       {margin !== null && (
         <p className="text-sm">
           {t("catalog.cost.margin")}: <span className={`font-semibold tabular-nums ${margin < 0 ? "text-coral-600" : ""}`}>{money(margin)}</span>
-          {price !== null && price > 0 && <span className="text-ocean-900/60"> ({((margin / price) * 100).toFixed(1)} %)</span>}
+          {saleCents !== null && saleCents > 0 && <span className="text-ocean-900/60"> ({((margin / saleCents) * 100).toFixed(1)} %)</span>}
         </p>
       )}
-      {editable && (
-        <Button size="sm" variant="secondary" disabled={action.pending || cents === null}
-          onClick={() => action.run(() => catalogService.setProductCost(product.id, { estimatedCostCents: cents ?? Number.NaN, preferredSupplier: supplier }))}>
-          {t("catalog.cost.save")}
-        </Button>
-      )}
-      <RuleError error={action.error} />
+      {error && <Notice tone="warning">{error}</Notice>}
     </div>
   );
 }
