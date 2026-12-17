@@ -1107,7 +1107,10 @@
   "catalogImport": {
     "open": "Import CSV",
     "title": "Import commercial catalog",
-    "intro": "Upload a CSV file with one product per row. It is checked first without saving; then you confirm the import. Existing products are updated by SKU.",
+    "export": "Export products",
+    "exporting": "Exporting…",
+    "intro": "Upload a CSV file with one product per row. It is checked first without saving; then you confirm the import. Existing products are updated by id (exported file) or by SKU; they are never duplicated.",
+    "ruleUpdate": "To fix the catalog: \"Export products\", edit the file in Excel and import it again. Only changed fields are saved; columns removed from the file are left untouched.",
     "ruleProducts": "Each size or pack is an independent product with its own SKU, price and unit.",
     "ruleTax": "Use real tax profiles defined by the accountant: DEMO profiles are rejected.",
     "rulePhotos": "Photos are added afterwards from each product page.",
@@ -1119,8 +1122,12 @@
     "toCreate": "{count} new",
     "toUpdate": "{count} updated",
     "withErrors": "{count} with errors",
+    "unchanged": "{count} unchanged",
+    "changedList": "See products that change",
+    "actionCreate": "new",
+    "actionUpdate": "updated",
     "apply": "Import {count, plural, one {# product} other {# products}}",
-    "done": "Import finished: {created} new, {updated} updated, {failed} with errors.",
+    "done": "Import finished: {created} new, {updated} updated, {unchanged} unchanged, {failed} with errors.",
     "errors": {
       "emptyFile": "The file is empty",
       "fileTooLarge": "The file is larger than 2 MB",
@@ -1135,6 +1142,10 @@
       "taxProfileNotReady": "Profile without a current rate or with a per-liter quota: classify it in Tax profiles",
       "duplicateSlug": "Slug already used by another product",
       "pricesForbidden": "Changing prices requires prices.write",
+      "costsForbidden": "Changing the purchase price requires costs.write",
+      "productNotFound": "Product (id) not found or deleted",
+      "duplicateSku": "SKU already used by another product",
+      "costSaveFailed": "The product was saved, but not the purchase price",
       "forbidden": "Not allowed",
       "saveFailed": "Could not be saved"
     }

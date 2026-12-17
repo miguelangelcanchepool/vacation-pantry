@@ -1,21 +1,32 @@
 "use server";
 
 /**
- * Importación del catálogo comercial (CSV) con la sesión del administrador:
- * RLS, MFA, triggers de precios y auditoría aplican igual que en la edición
- * manual. Crea productos nuevos y actualiza los existentes por SKU.
+ * Importación y exportación del catálogo comercial (CSV) con la sesión del
+ * administrador: RLS, MFA, triggers de precios y auditoría aplican igual que
+ * en la edición manual.
  *
+ * Importación:
  * - `apply = false`: solo revisa y devuelve lo que haría (vista previa).
- * - Perfiles fiscales DEMO o inactivos: la fila se rechaza (V2 16: las tasas
- *   las define el contador; los perfiles de demostración no se usan en
- *   operación real).
- * - Las fotos se suben después desde la ficha del producto.
+ * - Reconoce el producto por `id` (archivo exportado) o, sin id, por SKU:
+ *   los existentes se actualizan, nunca se duplican.
+ * - Solo escribe los campos que cambian; las columnas opcionales que no
+ *   vienen en el archivo no se tocan. Filas sin cambios no se escriben.
+ * - Precio de venta → products (prices.write). Precio de compra (costo
+ *   estimado) → product_cost_estimates (costs.write).
+ * - Perfiles fiscales DEMO, inactivos o sin tasa: se rechazan al crear un
+ *   producto o al cambiarle el perfil (V2 16). Un producto existente que
+ *   conserva su perfil puede actualizarse.
+ * - Nunca crea categorías ni toca pedidos, pagos, costos reales de pedidos
+ *   ni perfiles fiscales. Las fotos se suben desde la ficha del producto.
+ *
+ * Exportación: todos los productos no eliminados (activos e inactivos) con su
+ * id, listos para editarse en Excel y volver a importarse.
  */
 import { updateTag } from "next/cache";
-import { checkProduct } from "@/lib/business-rules";
-import { isDemoTaxProfileCode, MAX_IMPORT_ROWS, type CatalogImportRow } from "@/lib/catalog/csv";
+import { buildCatalogCsv, isDemoTaxProfileCode, MAX_IMPORT_ROWS, type CatalogExportProduct, type CatalogImportRow } from "@/lib/catalog/csv";
+import { planCatalogRow, type CurrentCost, type CurrentProduct } from "@/lib/catalog/import-plan";
 import type { ServiceResult } from "../types";
-import { dbFailure, ok, remoteContext } from "./guard";
+import { dbFailure, ok, remoteContext, type RemoteClient } from "./guard";
 import { readTaxProfiles } from "./tax-read";
 
 export type ImportRowResult = {
@@ -27,14 +38,67 @@ export type ImportRowResult = {
 
 export type ImportSummary = { applied: boolean; results: ImportRowResult[] };
 
-type ExistingProduct = {
-  id: string;
-  sku: string;
-  slug: string;
+export type CatalogExport = { csv: string; count: number; includesCosts: boolean };
+
+const PRODUCT_COLUMNS =
+  "id, category_id, tax_profile_id, slug, sku, name_es, name_en, description_es, description_en, brand, unit_label_es, unit_label_en, price_cents, compare_at_price_cents, availability, max_per_order, is_active, sort_order";
+
+type ProductDbRow = Omit<CurrentProduct, "price_cents" | "compare_at_price_cents" | "max_per_order" | "sort_order"> & {
   price_cents: number | string;
   compare_at_price_cents: number | string | null;
-  tax_profile_id: string;
+  max_per_order: number | string | null;
+  sort_order: number | string;
 };
+
+type CostDbRow = { product_id: string; estimated_cost_cents: number | string; preferred_supplier: string | null };
+
+const PAGE = 1000;
+const numOrNull = (value: number | string | null) => (value === null ? null : Number(value));
+
+function toCurrent(row: ProductDbRow): CurrentProduct {
+  return {
+    ...row,
+    price_cents: Number(row.price_cents),
+    compare_at_price_cents: numOrNull(row.compare_at_price_cents),
+    max_per_order: numOrNull(row.max_per_order),
+    sort_order: Number(row.sort_order),
+  };
+}
+
+/** Lee todos los productos no eliminados, por páginas (PostgREST limita cada respuesta). */
+async function readProducts(supabase: RemoteClient): Promise<{ data: CurrentProduct[] } | { error: { code?: string } }> {
+  const all: CurrentProduct[] = [];
+  for (let from = 0; ; from += PAGE) {
+    const page = await supabase
+      .from("products")
+      .select(PRODUCT_COLUMNS)
+      .is("deleted_at", null)
+      .order("id")
+      .range(from, from + PAGE - 1)
+      .returns<ProductDbRow[]>();
+    if (page.error) return { error: page.error };
+    all.push(...page.data.map(toCurrent));
+    if (page.data.length < PAGE) return { data: all };
+  }
+}
+
+/** Costos estimados por producto (RLS: costs.read). */
+async function readCosts(supabase: RemoteClient): Promise<{ data: Map<string, CurrentCost> } | { error: { code?: string } }> {
+  const all = new Map<string, CurrentCost>();
+  for (let from = 0; ; from += PAGE) {
+    const page = await supabase
+      .from("product_cost_estimates")
+      .select("product_id, estimated_cost_cents, preferred_supplier")
+      .order("product_id")
+      .range(from, from + PAGE - 1)
+      .returns<CostDbRow[]>();
+    if (page.error) return { error: page.error };
+    for (const row of page.data) {
+      all.set(row.product_id, { estimated_cost_cents: Number(row.estimated_cost_cents), preferred_supplier: row.preferred_supplier });
+    }
+    if (page.data.length < PAGE) return { data: all };
+  }
+}
 
 export async function importCatalogRemote(rows: CatalogImportRow[], apply: boolean): Promise<ServiceResult<ImportSummary>> {
   const context = await remoteContext("catalog.write");
@@ -42,123 +106,191 @@ export async function importCatalogRemote(rows: CatalogImportRow[], apply: boole
   const { supabase, account } = context;
   if (!Array.isArray(rows) || rows.length === 0 || rows.length > MAX_IMPORT_ROWS) return { ok: false, code: "invalidValue" };
 
-  const [categories, profiles, products] = await Promise.all([
+  const canPrice = account.permissions.includes("prices.write");
+  const canReadCosts = account.permissions.includes("costs.read");
+  const canWriteCosts = account.permissions.includes("costs.write");
+
+  const [categories, profiles, products, costs] = await Promise.all([
     supabase.from("categories").select("id, slug").is("deleted_at", null),
     readTaxProfiles(supabase),
-    supabase.from("products").select("id, sku, slug, price_cents, compare_at_price_cents, tax_profile_id").is("deleted_at", null),
+    readProducts(supabase),
+    canReadCosts ? readCosts(supabase) : Promise.resolve({ data: new Map<string, CurrentCost>() }),
   ]);
-  for (const result of [categories, profiles, products]) if (result.error) return dbFailure(result.error, "importCatalog/read");
-  if (!profiles.data) return dbFailure(null, "importCatalog/read");
+  if (categories.error) return dbFailure(categories.error, "importCatalog/categories");
+  if (!profiles.data) return dbFailure(profiles.error, "importCatalog/profiles");
+  if ("error" in products) return dbFailure(products.error, "importCatalog/products");
+  if ("error" in costs) return dbFailure(costs.error, "importCatalog/costs");
 
   const categoryBySlug = new Map((categories.data ?? []).map((row) => [String(row.slug).toLowerCase(), String(row.id)]));
   const profileByCode = new Map(profiles.data.map((row) => [row.code.toUpperCase(), row]));
-  const existing = (products.data ?? []) as ExistingProduct[];
-  const bySku = new Map(existing.filter((row) => row.sku).map((row) => [row.sku.toUpperCase(), row]));
-  const slugOwner = new Map(existing.map((row) => [row.slug, row.id]));
-  const canPrice = account.permissions.includes("prices.write");
+  const byId = new Map(products.data.map((row) => [row.id, row]));
+  const bySku = new Map(products.data.filter((row) => row.sku).map((row) => [String(row.sku).toUpperCase(), row.id]));
+  const slugOwner = new Map(products.data.map((row) => [row.slug, row.id]));
+  const costById = costs.data;
 
   const results: ImportRowResult[] = [];
   let changed = false;
   for (const row of rows) {
     const fail = (code: string) => results.push({ line: row.line, sku: row.sku, action: "error", code });
+
+    // 1. ¿Qué producto es? Por id (archivo exportado) o, sin id, por SKU.
+    let current: CurrentProduct | null;
+    if (row.id) {
+      current = byId.get(row.id) ?? null;
+      if (!current) {
+        fail("productNotFound");
+        continue;
+      }
+      const skuOwner = row.sku ? bySku.get(row.sku.toUpperCase()) : undefined;
+      if (skuOwner && skuOwner !== current.id) {
+        fail("duplicateSku");
+        continue;
+      }
+    } else {
+      const ownerId = bySku.get(row.sku.toUpperCase());
+      current = ownerId ? (byId.get(ownerId) ?? null) : null;
+    }
+
+    // 2. Referencias: categoría y perfil fiscal existentes (nunca se crean).
     const categoryId = categoryBySlug.get(row.categorySlug);
     if (!categoryId) {
       fail("categoryNotFound");
       continue;
     }
     const profile = profileByCode.get(row.taxProfileCode.toUpperCase());
-    if (!profile || !profile.isActive) {
+    if (!profile) {
       fail("taxProfileNotFound");
       continue;
     }
-    if (isDemoTaxProfileCode(String(profile.code))) {
-      fail("taxProfileDemo");
-      continue;
-    }
-    // Sin tasa vigente no se puede vender; la cuota por litro exige capturar
-    // el contenido del producto en el portal (Perfiles fiscales → Clasificar).
-    if (!profile.validFrom || profile.iepsQuotaMeasure === "liter") {
-      fail("taxProfileNotReady");
-      continue;
+    const taxProfileId = String(profile.id);
+    if (!current || current.tax_profile_id !== taxProfileId) {
+      if (!profile.isActive) {
+        fail("taxProfileNotFound");
+        continue;
+      }
+      if (isDemoTaxProfileCode(String(profile.code))) {
+        fail("taxProfileDemo");
+        continue;
+      }
+      // Sin tasa vigente no se puede vender; la cuota por litro exige capturar
+      // el contenido del producto en el portal (Perfiles fiscales → Clasificar).
+      if (!profile.validFrom || profile.iepsQuotaMeasure === "liter") {
+        fail("taxProfileNotReady");
+        continue;
+      }
     }
 
-    const current = bySku.get(row.sku.toUpperCase());
-    const owner = slugOwner.get(row.slug);
+    // 3. Qué cambia, con las reglas del producto sobre la fila completa.
+    const plan = planCatalogRow(row, current, { categoryId, taxProfileId, currentCost: current ? (costById.get(current.id) ?? null) : null });
+    if (!plan.ok) {
+      fail(plan.code);
+      continue;
+    }
+    const owner = slugOwner.get(plan.values.slug);
     if (owner && owner !== current?.id) {
       fail("duplicateSlug");
       continue;
     }
-    const input = {
-      categoryId,
-      taxProfileId: String(profile.id),
-      slug: row.slug,
-      sku: row.sku,
-      name: row.name,
-      description: row.description,
-      brand: row.brand,
-      unitLabel: row.unitLabel,
-      priceCents: row.priceCents,
-      compareAtPriceCents: row.compareAtPriceCents,
-      availability: row.availability,
-      maxPerOrder: row.maxPerOrder,
-      sortOrder: 0,
-      isActive: row.isActive,
-    };
-    const rule = checkProduct(input);
-    if (!rule.ok) {
-      fail(rule.code);
-      continue;
-    }
-
-    const pricesChanged =
-      !current ||
-      Number(current.price_cents) !== row.priceCents ||
-      (current.compare_at_price_cents === null ? null : Number(current.compare_at_price_cents)) !== row.compareAtPriceCents ||
-      current.tax_profile_id !== input.taxProfileId;
-    if (pricesChanged && !canPrice) {
+    if (plan.pricesChanged && !canPrice) {
       fail("pricesForbidden");
       continue;
     }
-
-    const columns = {
-      category_id: input.categoryId,
-      tax_profile_id: input.taxProfileId,
-      slug: input.slug,
-      sku: input.sku,
-      name_es: input.name.es,
-      name_en: input.name.en,
-      description_es: input.description.es || null,
-      description_en: input.description.en || null,
-      brand: input.brand,
-      unit_label_es: input.unitLabel.es,
-      unit_label_en: input.unitLabel.en,
-      price_cents: input.priceCents,
-      compare_at_price_cents: input.compareAtPriceCents,
-      availability: input.availability,
-      max_per_order: input.maxPerOrder,
-      is_active: input.isActive,
-    };
-
-    if (!apply) {
-      results.push({ line: row.line, sku: row.sku, action: current ? "update" : "create" });
-      slugOwner.set(row.slug, current?.id ?? `new:${row.sku}`);
+    if (plan.cost && !canWriteCosts) {
+      fail("costsForbidden");
       continue;
     }
-    const write = current
-      ? await supabase.from("products").update(columns).eq("id", current.id).select("id")
-      : await supabase.from("products").insert(columns).select("id");
-    if (write.error) {
-      fail(write.error.code === "23505" ? "duplicateSlug" : write.error.code === "42501" ? "forbidden" : "saveFailed");
+
+    if (!apply || plan.action === "unchanged") {
+      results.push({ line: row.line, sku: row.sku, action: plan.action });
+      if (!current) slugOwner.set(plan.values.slug, `new:${row.line}`);
       continue;
     }
-    changed = true;
-    const id = String(write.data?.[0]?.id ?? "");
-    slugOwner.set(row.slug, id);
-    if (!current) bySku.set(row.sku.toUpperCase(), { id, sku: row.sku, slug: row.slug, price_cents: row.priceCents, compare_at_price_cents: row.compareAtPriceCents, tax_profile_id: input.taxProfileId });
-    results.push({ line: row.line, sku: row.sku, action: current ? "update" : "create" });
+
+    // 4. Escritura: solo los campos que cambian.
+    let productId = current?.id ?? "";
+    if (!current || Object.keys(plan.changes).length > 0) {
+      const write = current
+        ? await supabase.from("products").update(plan.changes).eq("id", current.id).select("id")
+        : await supabase.from("products").insert(plan.values).select("id");
+      if (write.error || !write.data?.length) {
+        fail(write.error?.code === "23505" ? "duplicateSlug" : write.error?.code === "42501" || !write.error ? "forbidden" : "saveFailed");
+        continue;
+      }
+      changed = true;
+      productId = String(write.data[0].id);
+      if (current?.slug && current.slug !== plan.values.slug) slugOwner.delete(current.slug);
+      slugOwner.set(plan.values.slug, productId);
+      if (plan.values.sku) bySku.set(plan.values.sku.toUpperCase(), productId);
+    }
+
+    if (plan.cost) {
+      const cost = await supabase.from("product_cost_estimates").upsert(
+        { product_id: productId, ...plan.cost, updated_by: account.id },
+        { onConflict: "product_id" },
+      );
+      if (cost.error) {
+        fail(cost.error.code === "42501" ? "costsForbidden" : "costSaveFailed");
+        continue;
+      }
+      costById.set(productId, plan.cost);
+    }
+    results.push({ line: row.line, sku: row.sku, action: plan.action });
   }
 
   // Vence el catálogo público: la siguiente visita a la tienda lee lo importado.
   if (changed) updateTag("catalog");
   return ok({ applied: apply, results });
+}
+
+/**
+ * Exportación del catálogo: solo lectura (catalog.read). Incluye productos
+ * activos e inactivos (no los eliminados) y, con costs.read, el precio de
+ * compra. No escribe nada.
+ */
+export async function exportCatalogRemote(): Promise<ServiceResult<CatalogExport>> {
+  const context = await remoteContext("catalog.read");
+  if (!context.ok) return context.failure;
+  const { supabase, account } = context;
+  const includesCosts = account.permissions.includes("costs.read");
+
+  const [categories, profiles, products, costs] = await Promise.all([
+    // Todas las categorías (también inactivas) para resolver el slug de cada producto.
+    supabase.from("categories").select("id, slug"),
+    readTaxProfiles(supabase),
+    readProducts(supabase),
+    includesCosts ? readCosts(supabase) : Promise.resolve({ data: new Map<string, CurrentCost>() }),
+  ]);
+  if (categories.error) return dbFailure(categories.error, "exportCatalog/categories");
+  if (!profiles.data) return dbFailure(profiles.error, "exportCatalog/profiles");
+  if ("error" in products) return dbFailure(products.error, "exportCatalog/products");
+  if ("error" in costs) return dbFailure(costs.error, "exportCatalog/costs");
+
+  const categorySlug = new Map((categories.data ?? []).map((row) => [String(row.id), String(row.slug)]));
+  const profileCode = new Map(profiles.data.map((row) => [String(row.id), row.code]));
+
+  const rows: CatalogExportProduct[] = products.data
+    .map((product) => {
+      const cost = costs.data.get(product.id);
+      return {
+        id: product.id,
+        sku: product.sku,
+        slug: product.slug,
+        categorySlug: categorySlug.get(product.category_id) ?? "",
+        taxProfileCode: profileCode.get(product.tax_profile_id) ?? "",
+        name: { es: product.name_es, en: product.name_en },
+        unitLabel: { es: product.unit_label_es, en: product.unit_label_en },
+        priceCents: product.price_cents,
+        compareAtPriceCents: product.compare_at_price_cents,
+        brand: product.brand,
+        description: { es: product.description_es, en: product.description_en },
+        maxPerOrder: product.max_per_order,
+        availability: product.availability,
+        isActive: product.is_active,
+        sortOrder: product.sort_order,
+        ...(includesCosts ? { estimatedCostCents: cost?.estimated_cost_cents ?? null, preferredSupplier: cost?.preferred_supplier ?? null } : {}),
+      };
+    })
+    .sort((a, b) => a.categorySlug.localeCompare(b.categorySlug) || a.sortOrder - b.sortOrder || a.name.es.localeCompare(b.name.es, "es"));
+
+  return ok({ csv: buildCatalogCsv(rows, { includeCosts: includesCosts }), count: rows.length, includesCosts });
 }

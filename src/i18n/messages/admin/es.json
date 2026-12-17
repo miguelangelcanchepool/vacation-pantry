@@ -1107,7 +1107,10 @@
   "catalogImport": {
     "open": "Importar CSV",
     "title": "Importar catálogo comercial",
-    "intro": "Sube un archivo CSV con un producto por fila. Primero se revisa sin guardar; después confirmas la importación. Los productos existentes se actualizan por SKU.",
+    "export": "Exportar productos",
+    "exporting": "Exportando…",
+    "intro": "Sube un archivo CSV con un producto por fila. Primero se revisa sin guardar; después confirmas la importación. Los productos existentes se actualizan por id (archivo exportado) o por SKU; nunca se duplican.",
+    "ruleUpdate": "Para corregir el catálogo: «Exportar productos», edita el archivo en Excel y vuelve a importarlo. Solo se guardan los campos que cambian; las columnas que quites del archivo no se modifican.",
     "ruleProducts": "Cada tamaño o presentación es un producto independiente, con su propio SKU, precio y unidad.",
     "ruleTax": "Usa perfiles fiscales reales definidos por el contador: los perfiles DEMO se rechazan.",
     "rulePhotos": "Las fotos se agregan después desde la ficha de cada producto.",
@@ -1119,8 +1122,12 @@
     "toCreate": "{count} nuevos",
     "toUpdate": "{count} actualizados",
     "withErrors": "{count} con errores",
+    "unchanged": "{count} sin cambios",
+    "changedList": "Ver productos que cambian",
+    "actionCreate": "nuevo",
+    "actionUpdate": "se actualiza",
     "apply": "Importar {count, plural, one {# producto} other {# productos}}",
-    "done": "Importación terminada: {created} nuevos, {updated} actualizados, {failed} con errores.",
+    "done": "Importación terminada: {created} nuevos, {updated} actualizados, {unchanged} sin cambios, {failed} con errores.",
     "errors": {
       "emptyFile": "El archivo está vacío",
       "fileTooLarge": "El archivo supera 2 MB",
@@ -1135,6 +1142,10 @@
       "taxProfileNotReady": "Perfil sin tasa vigente o con cuota por litro: clasifícalo en Perfiles fiscales",
       "duplicateSlug": "El slug ya lo usa otro producto",
       "pricesForbidden": "Cambiar precios requiere el permiso prices.write",
+      "costsForbidden": "Cambiar el precio de compra requiere el permiso costs.write",
+      "productNotFound": "El producto (id) no existe o fue eliminado",
+      "duplicateSku": "El SKU ya lo usa otro producto",
+      "costSaveFailed": "Se guardó el producto, pero no el precio de compra",
       "forbidden": "Sin permiso",
       "saveFailed": "No se pudo guardar"
     }
