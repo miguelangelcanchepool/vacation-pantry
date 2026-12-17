@@ -6,7 +6,7 @@ import { Badge } from "@/components/admin/ui/badge";
 import { Button } from "@/components/admin/ui/button";
 import { Drawer } from "@/components/admin/ui/drawer";
 import { Notice } from "@/components/admin/ui/layout";
-import { catalogCsvTemplate, parseCsv, readCatalogRows, type CatalogImportRow, type CatalogRowError } from "@/lib/catalog/csv";
+import { catalogCsvTemplate, decodeCsvBytes, parseCsv, readCatalogRows, type CatalogImportRow, type CatalogRowError } from "@/lib/catalog/csv";
 import { catalogService, type ActionError, type ImportSummary } from "@/services/admin";
 import { RuleError } from "./shared";
 
@@ -39,7 +39,7 @@ export function CatalogImport({ open, onClose }: { open: boolean; onClose: () =>
       setFileErrors([{ line: 1, sku: null, code: "fileTooLarge" }]);
       return;
     }
-    const parsed = readCatalogRows(parseCsv(await file.text()));
+    const parsed = readCatalogRows(parseCsv(decodeCsvBytes(await file.arrayBuffer())));
     setRows(parsed.rows);
     setFileErrors(parsed.errors);
     if (parsed.errors.length === 0 && parsed.rows.length > 0) await run(parsed.rows, false);
@@ -57,20 +57,14 @@ export function CatalogImport({ open, onClose }: { open: boolean; onClose: () =>
     }
   };
 
-  const downloadTemplate = () => {
-    const url = URL.createObjectURL(new Blob([catalogCsvTemplate()], { type: "text/csv;charset=utf-8" }));
-    const link = document.createElement("a");
-    link.href = url;
-    link.download = "catalogo-vacation-pantry.csv";
-    link.click();
-    URL.revokeObjectURL(url);
-  };
+  const downloadTemplate = () => downloadCsv(catalogCsvTemplate(), "catalogo-vacation-pantry.csv");
 
   const serverErrors = preview?.results.filter((row) => row.action === "error") ?? [];
   const ready = preview && !preview.applied && serverErrors.length === 0 && fileErrors.length === 0;
   const counts = {
     create: preview?.results.filter((row) => row.action === "create").length ?? 0,
     update: preview?.results.filter((row) => row.action === "update").length ?? 0,
+    unchanged: preview?.results.filter((row) => row.action === "unchanged").length ?? 0,
   };
   const describe = (code: string, column?: string) =>
     `${t.has(`catalogImport.errors.${code}`) ? t(`catalogImport.errors.${code}`) : code}${column ? ` (${column})` : ""}`;
@@ -93,6 +87,7 @@ export function CatalogImport({ open, onClose }: { open: boolean; onClose: () =>
       <div className="space-y-5 text-sm">
         <p className="text-ocean-900/70">{t("catalogImport.intro")}</p>
         <ul className="list-disc space-y-1 pl-5 text-ocean-900/70">
+          <li>{t("catalogImport.ruleUpdate")}</li>
           <li>{t("catalogImport.ruleProducts")}</li>
           <li>{t("catalogImport.rulePrices")}</li>
           <li>{t("catalogImport.ruleTax")}</li>
@@ -124,13 +119,29 @@ export function CatalogImport({ open, onClose }: { open: boolean; onClose: () =>
         {preview && (
           <div className="space-y-3">
             {preview.applied ? (
-              <Notice>{t("catalogImport.done", { created: counts.create, updated: counts.update, failed: serverErrors.length })}</Notice>
+              <Notice>{t("catalogImport.done", { created: counts.create, updated: counts.update, unchanged: counts.unchanged, failed: serverErrors.length })}</Notice>
             ) : (
               <p>
                 <Badge tone="success">{t("catalogImport.toCreate", { count: counts.create })}</Badge>{" "}
                 <Badge tone="info">{t("catalogImport.toUpdate", { count: counts.update })}</Badge>{" "}
+                <Badge tone="neutral">{t("catalogImport.unchanged", { count: counts.unchanged })}</Badge>{" "}
                 {serverErrors.length > 0 && <Badge tone="danger">{t("catalogImport.withErrors", { count: serverErrors.length })}</Badge>}
               </p>
+            )}
+            {counts.create + counts.update > 0 && (
+              <details className="rounded-xl border border-ocean-900/10 p-3">
+                <summary className="cursor-pointer font-medium">{t("catalogImport.changedList")}</summary>
+                <ul className="mt-2 max-h-60 space-y-1 overflow-y-auto text-ocean-900/70">
+                  {preview.results
+                    .filter((row) => row.action === "create" || row.action === "update")
+                    .slice(0, 300)
+                    .map((row) => (
+                      <li key={row.line}>
+                        {t("catalogImport.line", { line: row.line })} · {row.sku || "—"} · {t(row.action === "create" ? "catalogImport.actionCreate" : "catalogImport.actionUpdate")}
+                      </li>
+                    ))}
+                </ul>
+              </details>
             )}
             {serverErrors.length > 0 && (
               <ul className="space-y-1 rounded-xl border border-coral-500/30 bg-coral-100 p-3">
@@ -144,4 +155,16 @@ export function CatalogImport({ open, onClose }: { open: boolean; onClose: () =>
       </div>
     </Drawer>
   );
+}
+
+/** Descarga un CSV generado en el navegador (UTF-8; el contenido ya trae BOM si lo necesita). */
+export function downloadCsv(content: string, fileName: string) {
+  const url = URL.createObjectURL(new Blob([content], { type: "text/csv;charset=utf-8" }));
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = fileName;
+  document.body.appendChild(link);
+  link.click();
+  link.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
 }

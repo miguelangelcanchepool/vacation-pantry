@@ -22,7 +22,8 @@ import {
   type ProductRow,
 } from "@/services/admin";
 import { PRODUCT_HIGHLIGHTS, type Category, type Localized, type ProductAvailability, type ProductHighlight, type ProductImage } from "@/services/admin/types";
-import { CatalogImport } from "./catalog-import";
+import { catalogExportFileName } from "@/lib/catalog/csv";
+import { CatalogImport, downloadCsv } from "./catalog-import";
 import { FilterBar, ImagePending, Loading, ModuleFrame, RuleError, useLocalized, useMoney } from "./shared";
 
 const AVAILABILITY: ProductAvailability[] = ["available", "unavailable", "discontinued"];
@@ -251,6 +252,7 @@ export function ProductsView() {
   const costVisible = can("costs.read");
   const { data: costs } = useServiceQuery(() => (costVisible ? catalogService.listProductCosts() : Promise.resolve(null)), costVisible ? "costs" : "");
   const action = useServiceAction();
+  const exporter = useServiceAction();
   const [query, setQuery] = useState("");
   const [category, setCategory] = useState("all");
   const [availability, setAvailability] = useState("all");
@@ -261,6 +263,11 @@ export function ProductsView() {
   const saved = useSavedToast();
   const closeSaved = () => { setEditing(null); action.clearError(); saved.show(); };
   const selected = editing && editing !== "new" ? (data?.find((row) => row.id === editing) ?? null) : null;
+  // Exportación (solo lectura): todos los productos, activos e inactivos, con su id.
+  const exportProducts = async () => {
+    const result = await exporter.run(() => catalogService.exportCatalog());
+    if (result.ok) downloadCsv(result.data.csv, catalogExportFileName(new Date()));
+  };
 
   const q = query.trim().toLowerCase();
   const rows = (data ?? []).filter(
@@ -355,15 +362,20 @@ export function ProductsView() {
       module="products"
       notice={<Notice>{t(isLive ? "catalog.productsNoteLive" : "catalog.productsNote")}</Notice>}
       actions={
-        can("catalog.write") && (
+        (can("catalog.write") || (isLive && can("catalog.read"))) && (
           <div className="flex flex-wrap gap-2">
-            {isLive && <Button variant="secondary" onClick={() => setImporting(true)}>{t("catalogImport.open")}</Button>}
-            <Button icon="plus" onClick={() => setEditing("new")}>{t("catalog.newProduct")}</Button>
+            {isLive && can("catalog.read") && (
+              <Button variant="secondary" disabled={exporter.pending} onClick={exportProducts}>
+                {exporter.pending ? t("catalogImport.exporting") : t("catalogImport.export")}
+              </Button>
+            )}
+            {isLive && can("catalog.write") && <Button variant="secondary" onClick={() => setImporting(true)}>{t("catalogImport.open")}</Button>}
+            {can("catalog.write") && <Button icon="plus" onClick={() => setEditing("new")}>{t("catalog.newProduct")}</Button>}
           </div>
         )
       }
     >
-      <RuleError error={editing ? null : (action.error ?? error)} />
+      <RuleError error={editing ? null : (action.error ?? exporter.error ?? error)} />
       <Card padded={false}>
         <FilterBar>
           <SearchInput label={t("common.search")} placeholder={t("catalog.searchPlaceholder")} value={query} onChange={(event) => setQuery(event.target.value)} className="sm:min-w-64 sm:flex-1" />

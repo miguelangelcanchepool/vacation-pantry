@@ -60,7 +60,7 @@ import {
   updateProductPriceRemote,
   updateProductRemote,
 } from "./remote/catalog";
-import { importCatalogRemote, type ImportSummary } from "./remote/catalog-import";
+import { exportCatalogRemote, importCatalogRemote, type CatalogExport, type ImportSummary } from "./remote/catalog-import";
 import type { CatalogImportRow } from "@/lib/catalog/csv";
 import { PRODUCT_HIGHLIGHTS, type Category, type Localized, type ProductAvailability, type ProductCostEstimate, type ProductHighlight, type ServiceResult } from "./types";
 
@@ -502,13 +502,19 @@ export async function setProductCost(productId: string, input: ProductCostInput)
 }
 
 // ---------------------------------------------------------------------------
-// Importación del catálogo comercial (CSV). Solo modo Supabase.
+// Importación y exportación del catálogo comercial (CSV). Solo modo Supabase.
 // ---------------------------------------------------------------------------
 
-export type { ImportRowResult, ImportSummary } from "./remote/catalog-import";
+export type { CatalogExport, ImportRowResult, ImportSummary } from "./remote/catalog-import";
 
 export async function importCatalog(rows: CatalogImportRow[], apply: boolean): Promise<ServiceResult<ImportSummary>> {
   if (!isSupabaseMode()) return { ok: false, code: "unavailable" };
   const result = await importCatalogRemote(rows, apply);
   return apply ? afterWrite(result) : result;
+}
+
+/** CSV de todos los productos (activos e inactivos). Solo lectura. */
+export async function exportCatalog(): Promise<ServiceResult<CatalogExport>> {
+  if (!isSupabaseMode()) return { ok: false, code: "unavailable" };
+  return exportCatalogRemote();
 }
