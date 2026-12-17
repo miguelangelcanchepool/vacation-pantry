@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { useAdminCan } from "@/components/admin/runtime";
 import { useLocale, useTranslations } from "next-intl";
-import { Button } from "@/components/admin/ui/button";
+import { Button, buttonClasses } from "@/components/admin/ui/button";
 import { DataTable, type Column } from "@/components/admin/ui/data-table";
 import { Drawer } from "@/components/admin/ui/drawer";
 import { FilterSelect, TextareaField, TextField } from "@/components/admin/ui/form";
@@ -11,7 +11,7 @@ import { Card, EmptyState, Notice } from "@/components/admin/ui/layout";
 import { Link } from "@/i18n/navigation";
 import { formatDateTime } from "@/lib/admin/format";
 import { PAYMENT_STATUSES } from "@/lib/admin/statuses";
-import { isSupabaseMode, paymentsService, useServiceAction, useServiceQuery, type PaymentRow } from "@/services/admin";
+import { isSupabaseMode, paymentsService, useServiceAction, useServiceQuery, type ActionError, type PaymentRow, type PaymentWhatsApp } from "@/services/admin";
 import { Detail, FilterBar, Loading, ModuleFrame, OrderStatusBadge, PaymentStatusBadge, RuleError, useMoney } from "./shared";
 
 export function PaymentsView() {
@@ -74,7 +74,7 @@ export function PaymentsView() {
             empty={<EmptyState icon="search" title={t("common.noResults")} text={t("common.noResultsText")} />} />
         )}
       </Card>
-      {selected && <PaymentDrawer payment={selected} onClose={() => setSelectedId(null)} />}
+      {selected && <PaymentDrawer key={selected.id} payment={selected} onClose={() => setSelectedId(null)} />}
     </ModuleFrame>
   );
 }
@@ -90,12 +90,53 @@ function PaymentDrawer({ payment, onClose }: { payment: PaymentRow; onClose: () 
   const [reason, setReason] = useState("");
   const [received, setReceived] = useState("");
   const [bankReferences, setBankReferences] = useState<Record<string, string>>({});
+  const whatsAppAction = useServiceAction();
+  const [whatsApp, setWhatsApp] = useState<PaymentWhatsApp | null>(null);
+  const [whatsAppBlocked, setWhatsAppBlocked] = useState(false);
   const live = isSupabaseMode();
+
+  /** Prepara el mensaje (enlace de seguimiento adicional) y lo abre en WhatsApp. */
+  const prepareWhatsApp = async (popup: Window | null) => {
+    const result = await whatsAppAction.run(() => paymentsService.preparePaymentWhatsApp(payment.id));
+    if (!result.ok) {
+      popup?.close();
+      return;
+    }
+    setWhatsApp(result.data);
+    if (popup && result.data.whatsappUrl) {
+      popup.opener = null;
+      popup.location.replace(result.data.whatsappUrl);
+      setWhatsAppBlocked(false);
+    } else {
+      popup?.close();
+      setWhatsAppBlocked(Boolean(result.data.whatsappUrl));
+    }
+  };
   const toCents = (value: string) => Math.round(Number(value.replace(",", ".")) * 100);
 
   const canVerify = payment.providerCode === "bank_transfer" && (payment.status === "pending" || payment.status === "in_process") && payment.orderStatus === "pending_payment";
   const canSimulate = !live && payment.providerCode === "mercadopago" && (payment.status === "pending" || payment.status === "in_process") && payment.orderStatus === "pending_payment";
   const canRefund = payment.refundableCents > 0;
+  const canNotifyWhatsApp =
+    payment.providerCode === "bank_transfer" && payment.status === "approved" && payment.orderStatus !== "pending_payment" && payment.orderStatus !== "cancelled";
+
+  /**
+   * Aprobar la transferencia y, si con eso el pedido queda confirmado, abrir
+   * WhatsApp con el aviso. La pestaña se abre en el mismo clic (los navegadores
+   * bloquean las que se abren después de esperar al servidor) y se cierra si no
+   * hay nada que enviar. Abrir o reabrir WhatsApp nunca vuelve a confirmar.
+   */
+  const verify = async () => {
+    if (action.pending) return;
+    const confirmsOrder = !live || toCents(received) === payment.amountCents;
+    const popup = confirmsOrder ? window.open("", "_blank") : null;
+    const result = await action.run(() => paymentsService.verifyTransfer(payment.id, reference, live ? toCents(received) : undefined));
+    if (!result.ok || !confirmsOrder) {
+      popup?.close();
+      return;
+    }
+    await prepareWhatsApp(popup);
+  };
 
   const refund = async () => {
     const cents = toCents(amount);
@@ -144,10 +185,20 @@ function PaymentDrawer({ payment, onClose }: { payment: PaymentRow; onClose: () 
               />
             )}
             <TextField label={t("payments.reference")} value={reference} onChange={(event) => setReference(event.target.value)} disabled={!adminCan("payments.verify")} />
-            <Button disabled={!adminCan("payments.verify") || action.pending || (live && !(toCents(received) > 0))} onClick={() => action.run(() => paymentsService.verifyTransfer(payment.id, reference, live ? toCents(received) : undefined))}>
+            <Button disabled={!adminCan("payments.verify") || action.pending || (live && !(toCents(received) > 0))} onClick={verify}>
               {t("payments.verify")}
             </Button>
           </section>
+        )}
+
+        {(whatsApp || (canNotifyWhatsApp && adminCan("payments.verify"))) && (
+          <WhatsAppNotice
+            data={whatsApp}
+            blocked={whatsAppBlocked}
+            pending={whatsAppAction.pending}
+            error={whatsAppAction.error}
+            onPrepare={() => prepareWhatsApp(window.open("", "_blank"))}
+          />
         )}
 
         {canSimulate && (
@@ -223,5 +274,69 @@ function PaymentDrawer({ payment, onClose }: { payment: PaymentRow; onClose: () 
         </section>
       </div>
     </Drawer>
+  );
+}
+
+/**
+ * Aviso al cliente por WhatsApp tras confirmar el pago. Solo enlaces wa.me: el
+ * personal pulsa Enviar. Si el navegador no abre WhatsApp o el teléfono no se
+ * puede interpretar, queda el mensaje para copiarlo; el pedido no cambia.
+ */
+function WhatsAppNotice({
+  data,
+  blocked,
+  pending,
+  error,
+  onPrepare,
+}: {
+  data: PaymentWhatsApp | null;
+  blocked: boolean;
+  pending: boolean;
+  error: ActionError | null;
+  onPrepare: () => void;
+}) {
+  const t = useTranslations("Admin");
+  const [copied, setCopied] = useState(false);
+
+  const copy = async () => {
+    if (!data) return;
+    try {
+      await navigator.clipboard.writeText(data.message);
+      setCopied(true);
+    } catch {
+      setCopied(false);
+    }
+  };
+
+  return (
+    <section className="space-y-3 rounded-xl border border-lagoon-500/30 bg-lagoon-100/40 p-4">
+      <h3 className="text-sm font-semibold">{t("payments.whatsapp.title")}</h3>
+      <RuleError error={error} />
+      {!data ? (
+        <>
+          <p className="text-xs text-ocean-900/70">{t("payments.whatsapp.prepareHint")}</p>
+          <Button variant="secondary" disabled={pending} onClick={onPrepare}>
+            {t("payments.whatsapp.prepare")}
+          </Button>
+        </>
+      ) : (
+        <>
+          {!data.whatsappUrl && <Notice tone="warning">{t("payments.whatsapp.invalidPhone")}</Notice>}
+          {data.whatsappUrl && blocked && <Notice tone="warning">{t("payments.whatsapp.blocked")}</Notice>}
+          <TextareaField label={t("payments.whatsapp.message")} value={data.message} readOnly rows={7} onFocus={(event) => event.currentTarget.select()} />
+          <div className="flex flex-wrap gap-2">
+            {data.whatsappUrl && (
+              <a href={data.whatsappUrl} target="_blank" rel="noopener noreferrer" className={buttonClasses("primary", "md")}>
+                {t("payments.whatsapp.open")}
+              </a>
+            )}
+            <Button variant="secondary" onClick={copy}>
+              {copied ? t("payments.whatsapp.copied") : t("payments.whatsapp.copy")}
+            </Button>
+          </div>
+          <p className="text-xs text-ocean-900/60">{t("payments.whatsapp.privacy")}</p>
+        </>
+      )}
+    </section>
   );
 }

@@ -13,7 +13,7 @@ import { getMercadoPago } from "@/lib/payments/mercadopago";
 import type { DeliveryRow } from "../deliveries";
 import type { PaymentRow } from "../payments";
 import type { SubstitutionRow } from "../substitutions";
-import type { AdminUser, DeliveryAssignee, DeliverySlot, Product, ServiceResult } from "../types";
+import type { AdminUser, DeliveryAssignee, DeliverySlot, PricedProduct, Product, ServiceResult } from "../types";
 import { dbFailure, ok, remoteContext, rpcFailure } from "./guard";
 import {
   mapDelivery,
@@ -203,8 +203,8 @@ export async function listSubstitutionsRemote(): Promise<ServiceResult<{ rows: S
   });
 }
 
-/** Productos activos y disponibles cuyo precio unitario no supera el importe de la línea. */
-export async function listSubstituteCandidatesRemote(itemId: string): Promise<ServiceResult<Product[]>> {
+/** Productos activos (por lo tanto publicados y con precio) y disponibles cuyo precio unitario no supera el importe de la línea. */
+export async function listSubstituteCandidatesRemote(itemId: string): Promise<ServiceResult<PricedProduct[]>> {
   const context = await remoteContext("orders.operate");
   if (!context.ok) return context.failure;
   if (!UUID.test(itemId)) return ok([]);
@@ -215,9 +215,11 @@ export async function listSubstituteCandidatesRemote(itemId: string): Promise<Se
   const products = await supabase
     .from("products")
     .select(
-      "id, slug, sku, category_id, tax_profile_id, name_es, name_en, description_es, description_en, brand, unit_label_es, unit_label_en, price_cents, compare_at_price_cents, availability, max_per_order, is_active, sort_order, updated_at",
+      "id, slug, sku, category_id, tax_profile_id, name_es, name_en, description_es, description_en, brand, unit_label_es, unit_label_en, price_cents, compare_at_price_cents, availability, max_per_order, is_active, sort_order, updated_at, publication_status, submitted_at, published_at",
     )
     .eq("is_active", true)
+    .eq("publication_status", "published")
+    .not("price_cents", "is", null)
     .eq("availability", "available")
     .is("deleted_at", null)
     .lte("price_cents", Number(item.data.line_subtotal_cents))
@@ -244,6 +246,9 @@ export async function listSubstituteCandidatesRemote(itemId: string): Promise<Se
         isActive: Boolean(row.is_active),
         sortOrder: Number(row.sort_order),
         updatedAt: String(row.updated_at),
+        publicationStatus: "published" as const,
+        submittedAt: (row.submitted_at as string | null) ?? null,
+        publishedAt: (row.published_at as string | null) ?? null,
       })),
   );
 }

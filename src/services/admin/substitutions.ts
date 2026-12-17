@@ -17,7 +17,7 @@ import {
 import { commitDemoChange, demoActor, demoNow, newDemoId } from "./_demo/db";
 import { applyOrderStatus, applyRefund, approvedPayment, type AuditList } from "./_demo/order-ops";
 import { allowed, db, denied, failure, notFound, snapshot, success, userName } from "./core";
-import type { DemoDatabase, OrderItem, Product, ServiceResult, SubstitutionRequest } from "./types";
+import type { DemoDatabase, OrderItem, PricedProduct, ServiceResult, SubstitutionRequest } from "./types";
 import { afterWrite, isSupabaseMode, unwrap } from "./mode";
 import { listSubstituteCandidatesRemote, listSubstitutionsRemote, proposeSubstitutionRemote, recordSubstitutionResponseRemote } from "./remote/operations";
 
@@ -56,14 +56,16 @@ export async function listSubstitutions(): Promise<{ rows: SubstitutionRow[]; no
 }
 
 /** Productos que se pueden proponer: activos, disponibles y sin superar el importe de la línea. */
-export async function listSubstituteCandidates(itemId: string): Promise<Product[]> {
+export async function listSubstituteCandidates(itemId: string): Promise<PricedProduct[]> {
   if (isSupabaseMode()) return unwrap(await listSubstituteCandidatesRemote(itemId));
   const database = db();
   const item = database.orderItems.find((line) => line.id === itemId);
   if (!item) return [];
   return snapshot(
     database.products.filter(
-      (product) =>
+      (product): product is PricedProduct =>
+        product.priceCents !== null &&
+        product.publicationStatus === "published" &&
         product.id !== item.productId &&
         product.isActive &&
         product.availability === "available" &&
@@ -155,7 +157,9 @@ export async function proposeSubstitution(input: {
 
   const product = input.proposedProductId ? database.products.find((line) => line.id === input.proposedProductId) : null;
   if (input.proposedProductId && !product) return notFound();
-  const proposed = product ? { unitPriceCents: product.priceCents, quantity: input.quantity } : null;
+  // Solo productos publicados, activos y con precio se pueden proponer.
+  if (product && (product.priceCents === null || !product.isActive || product.publicationStatus !== "published")) return { ok: false, code: "invalidValue" };
+  const proposed = product ? { unitPriceCents: product.priceCents ?? 0, quantity: input.quantity } : null;
   const rule = checkSubstituteProposal({ originalSubtotalCents: item.lineSubtotalCents, proposed });
   if (!rule.ok) return failure(rule);
 

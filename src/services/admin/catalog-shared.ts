@@ -35,14 +35,16 @@ export type CategoryInput = {
 
 export type ProductInput = {
   categoryId: string;
-  taxProfileId: string;
+  /** null = sin perfil elegido (la base asigna el predeterminado al crear). */
+  taxProfileId: string | null;
   slug: string;
   sku: string | null;
   name: Localized;
   description: OptionalLocalized;
   brand: string | null;
   unitLabel: Localized;
-  priceCents: number;
+  /** null = sin precio (borrador). Publicar exige precio. */
+  priceCents: number | null;
   compareAtPriceCents: number | null;
   availability: ProductAvailability;
   maxPerOrder: number | null;

@@ -8,13 +8,19 @@
  *   columnas obligatorias y las opcionales presentes en el archivo. Se
  *   escriben únicamente los campos que cambian (`changes`); si nada cambia,
  *   no se escribe nada.
- * - Celdas vacías en is_active, availability, sort_order y precio de compra
- *   conservan el valor actual; un SKU vacío (fila con id) también.
+ * - Celdas vacías en is_active, availability, sort_order, precio de compra y
+ *   (en filas con id) precio de venta conservan el valor actual; un SKU vacío
+ *   (fila con id) también.
+ * - Publicación (migración catalog_review): activar un producto que no está
+ *   publicado equivale a publicarlo; exige catalog.publish y precio. Sin eso
+ *   queda inactivo, como en la importación anterior.
  * - El precio de compra vive en product_cost_estimates y nunca se borra
  *   desde la importación.
  */
 import { checkProduct } from "@/lib/business-rules";
 import type { CatalogImportRow } from "./csv";
+
+export type PublicationStatus = "draft" | "pending_review" | "published";
 
 /** Columnas de `products` que la importación puede escribir. */
 export type ProductColumns = {
@@ -29,19 +35,16 @@ export type ProductColumns = {
   brand: string | null;
   unit_label_es: string;
   unit_label_en: string;
-  price_cents: number;
+  price_cents: number | null;
   compare_at_price_cents: number | null;
   availability: "available" | "unavailable" | "discontinued";
   max_per_order: number | null;
   is_active: boolean;
   sort_order: number;
+  publication_status: PublicationStatus;
 };
 
 export type CurrentProduct = ProductColumns & { id: string };
-
-export type CurrentCost = { estimated_cost_cents: number; preferred_supplier: string | null };
-
-export type CostColumns = { estimated_cost_cents: number; preferred_supplier: string | null };
 
 export type RowPlan =
   | {
@@ -53,8 +56,8 @@ export type RowPlan =
       changes: Partial<ProductColumns>;
       /** Cambia precio, precio tachado o perfil fiscal (requiere prices.write). */
       pricesChanged: boolean;
-      /** Alta o cambio del precio de compra (requiere costs.write); `null` si no cambia. */
-      cost: CostColumns | null;
+      /** Nuevo precio de compra en centavos (requiere costs.write); `null` si no cambia. */
+      purchasePriceCents: number | null;
     }
   | { ok: false; code: string };
 
@@ -63,7 +66,7 @@ const PRICE_FIELDS: Array<keyof ProductColumns> = ["price_cents", "compare_at_pr
 export function planCatalogRow(
   row: CatalogImportRow,
   current: CurrentProduct | null,
-  refs: { categoryId: string; taxProfileId: string; currentCost: CurrentCost | null },
+  refs: { categoryId: string; taxProfileId: string; currentPurchaseCents: number | null; canPublish: boolean },
 ): RowPlan {
   const has = (column: CatalogImportRow["provided"][number]) => row.provided.includes(column);
   const base: ProductColumns = current
@@ -80,12 +83,13 @@ export function planCatalogRow(
         brand: null,
         unit_label_es: "",
         unit_label_en: "",
-        price_cents: row.priceCents,
+        price_cents: null,
         compare_at_price_cents: null,
         availability: "available",
         max_per_order: null,
         is_active: true,
         sort_order: 0,
+        publication_status: "draft",
       };
 
   const values: ProductColumns = {
@@ -97,7 +101,7 @@ export function planCatalogRow(
     name_en: row.name.en,
     unit_label_es: row.unitLabel.es,
     unit_label_en: row.unitLabel.en,
-    price_cents: row.priceCents,
+    price_cents: row.priceCents ?? base.price_cents,
   };
   // Un producto existente conserva su slug (su URL) salvo que el archivo traiga otro.
   if (!current || row.slugGiven) values.slug = row.slug;
@@ -109,6 +113,12 @@ export function planCatalogRow(
   if (row.availability !== null) values.availability = row.availability;
   if (row.isActive !== null) values.is_active = row.isActive;
   if (row.sortOrder !== null) values.sort_order = row.sortOrder;
+
+  // Activo = publicado. Sin catalog.publish o sin precio, el producto queda inactivo.
+  if (values.is_active && values.publication_status !== "published") {
+    if (refs.canPublish && values.price_cents !== null) values.publication_status = "published";
+    else values.is_active = false;
+  }
 
   const rule = checkProduct({
     slug: values.slug,
@@ -128,23 +138,12 @@ export function planCatalogRow(
   }
   const pricesChanged = PRICE_FIELDS.some((key) => key in changes);
 
-  // Precio de compra: solo si la fila trae un valor; el proveedor solo si trae la columna.
-  let cost: CostColumns | null = null;
-  const wantedCost = row.estimatedCostCents ?? refs.currentCost?.estimated_cost_cents ?? null;
-  if (wantedCost !== null) {
-    const wanted: CostColumns = {
-      estimated_cost_cents: wantedCost,
-      preferred_supplier: has("preferred_supplier") ? row.preferredSupplier : (refs.currentCost?.preferred_supplier ?? null),
-    };
-    const same =
-      refs.currentCost !== null &&
-      refs.currentCost.estimated_cost_cents === wanted.estimated_cost_cents &&
-      (refs.currentCost.preferred_supplier ?? null) === wanted.preferred_supplier;
-    if (!same) cost = wanted;
-  }
+  // Precio de compra: solo si la fila trae un valor distinto del guardado.
+  const purchasePriceCents =
+    row.purchasePriceCents !== null && row.purchasePriceCents !== refs.currentPurchaseCents ? row.purchasePriceCents : null;
 
-  const action = !current ? "create" : Object.keys(changes).length > 0 || cost ? "update" : "unchanged";
-  return { ok: true, action, values, changes, pricesChanged, cost };
+  const action = !current ? "create" : Object.keys(changes).length > 0 || purchasePriceCents !== null ? "update" : "unchanged";
+  return { ok: true, action, values, changes, pricesChanged, purchasePriceCents };
 }
 
 function stripId(product: CurrentProduct): ProductColumns {

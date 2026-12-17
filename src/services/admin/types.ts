@@ -54,14 +54,25 @@ export type Product = {
   description: Localized | null;
   brand: string | null;
   unitLabel: Localized;
-  priceCents: number;
+  /** null = borrador sin precio asignado todavía. */
+  priceCents: number | null;
   compareAtPriceCents: number | null;
   availability: ProductAvailability;
   maxPerOrder: number | null;
   isActive: boolean;
   sortOrder: number;
   updatedAt: string;
+  /** Borrador → pendiente de aprobación → publicado (solo publicado se puede activar). */
+  publicationStatus: ProductPublication;
+  submittedAt: string | null;
+  publishedAt: string | null;
 };
+
+/** Producto vendible (publicado, con precio): candidatos de sustitución y demo. */
+export type PricedProduct = Product & { priceCents: number };
+
+export const PRODUCT_PUBLICATION = ["draft", "pending_review", "published"] as const;
+export type ProductPublication = (typeof PRODUCT_PUBLICATION)[number];
 
 /** Secciones comerciales (V2 4.1 product_highlights). */
 export const PRODUCT_HIGHLIGHTS = ["bestSeller", "recommended", "popular", "featured"] as const;
@@ -240,7 +251,8 @@ export type Order = {
   arrivalDate: string;
   arrivalTime: string | null;
   departureDate: string;
-  guests: number;
+  /** Opcional: el checkout ya no lo pide. */
+  guests: number | null;
   deliveryInstructions: string | null;
   deliveryDate: string;
   deliverySlotId: string;
@@ -432,6 +444,30 @@ export type DemoDatabase = {
   coupons: Coupon[];
   couponRedemptions: CouponRedemption[];
   audit: AuditEntry[];
+};
+
+/** Enlace de acceso (invitación o restablecimiento). El token nunca se lista. */
+export type AccessLink = {
+  id: string;
+  kind: "invitation" | "reset";
+  email: string;
+  fullName: string;
+  role: AdminRole | null;
+  userId: string | null;
+  expiresAt: string;
+  createdAt: string;
+  /** Envío por correo: enviado, falló o no se intentó (enlace copiado a mano). */
+  emailStatus: "sent" | "failed" | "disabled";
+  status: "pending" | "used" | "revoked" | "expired";
+};
+
+/** Enlace recién emitido: la URL con el token solo se muestra esta vez. */
+export type IssuedAccessLink = {
+  url: string;
+  expiresAt: string;
+  email: string;
+  kind: AccessLink["kind"];
+  emailStatus: AccessLink["emailStatus"];
 };
 
 /** Respuesta de una operación de escritura. */

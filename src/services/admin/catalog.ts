@@ -11,9 +11,11 @@
  * registra la ruta.
  */
 import {
+  checkActivation,
   checkCategory,
   checkImageAlt,
   checkProduct,
+  checkPublish,
   type RuleResult,
 } from "@/lib/business-rules";
 import { commitDemoChange, newDemoId } from "./_demo/db";
@@ -41,6 +43,7 @@ import {
   getCatalogOptionsRemote,
   getProductCostRemote,
   listCategoriesRemote,
+  listProductCostsRemote,
   listProductsRemote,
   removeProductImageRemote,
   setCategoryActiveRemote,
@@ -52,6 +55,8 @@ import {
   setProductAvailabilityRemote,
   updateCategoryRemote,
   updateProductImageAltRemote,
+  publishProductRemote,
+  submitProductForReviewRemote,
   updateProductPriceRemote,
   updateProductRemote,
 } from "./remote/catalog";
@@ -201,9 +206,17 @@ export async function createProduct(raw: ProductInput): Promise<ServiceResult<{ 
   const input = normalizeProductInput(raw);
   const invalid = asFailure(checkProduct(input));
   if (invalid) return invalid as ServiceResult<{ id: string }>;
+  if (!allowed("prices.write") && (input.priceCents !== null || input.compareAtPriceCents !== null || input.taxProfileId !== null)) {
+    return { ok: false, code: "pricesForbidden" };
+  }
+  if (input.isActive) {
+    const publish = asFailure(checkPublish({ publicationStatus: "draft", priceCents: input.priceCents }, allowed("catalog.publish")));
+    if (publish) return publish as ServiceResult<{ id: string }>;
+  }
   const database = db();
+  const taxProfileId = input.taxProfileId ?? database.taxProfiles.find((item) => item.isDefault && item.isActive)?.id ?? null;
   if (!database.categories.some((item) => item.id === input.categoryId)) return notFound();
-  if (!database.taxProfiles.some((item) => item.id === input.taxProfileId)) return notFound();
+  if (!taxProfileId || !database.taxProfiles.some((item) => item.id === taxProfileId)) return notFound();
   if (database.products.some((item) => item.slug === input.slug || (input.sku && item.sku === input.sku))) return { ok: false, code: "duplicateSlug" };
   const id = newDemoId("prd");
   commitDemoChange(`Producto ${input.name.es}: creado`, (data, now) => {
@@ -212,7 +225,7 @@ export async function createProduct(raw: ProductInput): Promise<ServiceResult<{ 
       slug: input.slug,
       sku: input.sku,
       categoryId: input.categoryId,
-      taxProfileId: input.taxProfileId,
+      taxProfileId,
       name: input.name,
       description: toOptionalLocalized(input.description),
       brand: input.brand,
@@ -224,8 +237,11 @@ export async function createProduct(raw: ProductInput): Promise<ServiceResult<{ 
       isActive: input.isActive,
       sortOrder: input.sortOrder,
       updatedAt: now,
+      publicationStatus: input.isActive ? "published" : "draft",
+      submittedAt: null,
+      publishedAt: input.isActive ? now : null,
     });
-    return [{ action: "insert", tableName: "products", recordId: id, recordLabel: input.name.es, oldData: null, newData: { slug: input.slug, name_es: input.name.es, price_cents: input.priceCents, tax_profile_id: input.taxProfileId } }];
+    return [{ action: "insert", tableName: "products", recordId: id, recordLabel: input.name.es, oldData: null, newData: { slug: input.slug, name_es: input.name.es, price_cents: input.priceCents, tax_profile_id: taxProfileId } }];
   });
   return success({ id });
 }
@@ -239,20 +255,27 @@ export async function updateProduct(productId: string, raw: ProductInput): Promi
   const database = db();
   const product = database.products.find((item) => item.id === productId);
   if (!product) return notFound();
+  const taxProfileId = input.taxProfileId ?? product.taxProfileId;
   const pricesChanged =
-    product.priceCents !== input.priceCents || product.compareAtPriceCents !== input.compareAtPriceCents || product.taxProfileId !== input.taxProfileId;
+    product.priceCents !== input.priceCents || product.compareAtPriceCents !== input.compareAtPriceCents || product.taxProfileId !== taxProfileId;
   if (pricesChanged && !allowed("prices.write")) return { ok: false, code: "pricesForbidden" };
+  const publishing = input.isActive && product.publicationStatus !== "published";
+  if (publishing) {
+    const publish = asFailure(checkPublish({ publicationStatus: product.publicationStatus, priceCents: input.priceCents }, allowed("catalog.publish")));
+    if (publish) return publish;
+  }
   if (!database.categories.some((item) => item.id === input.categoryId)) return notFound();
-  if (!database.taxProfiles.some((item) => item.id === input.taxProfileId)) return notFound();
+  if (!database.taxProfiles.some((item) => item.id === taxProfileId)) return notFound();
   if (database.products.some((item) => item.id !== productId && (item.slug === input.slug || (input.sku && item.sku === input.sku))))
     return { ok: false, code: "duplicateSlug" };
   commitDemoChange(`Producto ${input.name.es}: editado`, (_, now) => {
     const oldData = { slug: product.slug, name_es: product.name.es, price_cents: product.priceCents, tax_profile_id: product.taxProfileId };
+    if (publishing) Object.assign(product, { publicationStatus: "published", publishedAt: now });
     Object.assign(product, {
       slug: input.slug,
       sku: input.sku,
       categoryId: input.categoryId,
-      taxProfileId: input.taxProfileId,
+      taxProfileId,
       name: input.name,
       description: toOptionalLocalized(input.description),
       brand: input.brand,
@@ -265,7 +288,7 @@ export async function updateProduct(productId: string, raw: ProductInput): Promi
       sortOrder: input.sortOrder,
       updatedAt: now,
     });
-    return [{ action: "update", tableName: "products", recordId: product.id, recordLabel: input.name.es, oldData, newData: { slug: input.slug, name_es: input.name.es, price_cents: input.priceCents, tax_profile_id: input.taxProfileId } }];
+    return [{ action: "update", tableName: "products", recordId: product.id, recordLabel: input.name.es, oldData, newData: { slug: input.slug, name_es: input.name.es, price_cents: input.priceCents, tax_profile_id: taxProfileId } }];
   });
   return success(undefined);
 }
@@ -289,10 +312,42 @@ export async function setProductActive(productId: string, isActive: boolean): Pr
   if (!allowed("catalog.write")) return denied();
   const product = db().products.find((item) => item.id === productId);
   if (!product) return notFound();
+  const notPublished = asFailure(checkActivation(product, isActive));
+  if (notPublished) return notPublished;
   commitDemoChange(`Producto ${product.name.es}: ${isActive ? "activado" : "desactivado"}`, (_, now) => {
     product.isActive = isActive;
     product.updatedAt = now;
     return [{ action: "update", tableName: "products", recordId: product.id, recordLabel: product.name.es, oldData: { is_active: !isActive }, newData: { is_active: isActive } }];
+  });
+  return success(undefined);
+}
+
+/** Borrador → pendiente de aprobación. */
+export async function submitProductForReview(productId: string): Promise<ServiceResult> {
+  if (isSupabaseMode()) return afterWrite(await submitProductForReviewRemote(productId));
+  if (!allowed("catalog.write")) return denied();
+  const product = db().products.find((item) => item.id === productId);
+  if (!product || product.publicationStatus !== "draft") return notFound();
+  commitDemoChange(`Producto ${product.name.es}: enviado a aprobación`, (_, now) => {
+    product.publicationStatus = "pending_review";
+    product.submittedAt = now;
+    product.updatedAt = now;
+    return [{ action: "update", tableName: "products", recordId: product.id, recordLabel: product.name.es, oldData: { publication_status: "draft" }, newData: { publication_status: "pending_review" } }];
+  });
+  return success(undefined);
+}
+
+/** Aprobar y publicar (catalog.publish): exige precio y deja el producto activo. */
+export async function publishProduct(productId: string): Promise<ServiceResult> {
+  if (isSupabaseMode()) return afterWrite(await publishProductRemote(productId));
+  const product = db().products.find((item) => item.id === productId);
+  if (!product) return notFound();
+  const rule = asFailure(checkPublish(product, allowed("catalog.publish")));
+  if (rule) return rule;
+  commitDemoChange(`Producto ${product.name.es}: publicado`, (_, now) => {
+    const old = product.publicationStatus;
+    Object.assign(product, { publicationStatus: "published", publishedAt: now, isActive: true, updatedAt: now });
+    return [{ action: "update", tableName: "products", recordId: product.id, recordLabel: product.name.es, oldData: { publication_status: old }, newData: { publication_status: "published", is_active: true } }];
   });
   return success(undefined);
 }
@@ -417,6 +472,13 @@ export async function getProductCost(productId: string): Promise<ProductCostEsti
   if (isSupabaseMode()) return unwrap(await getProductCostRemote(productId));
   if (!allowed("costs.read")) return null;
   return snapshot(db().productCosts.find((row) => row.productId === productId) ?? null);
+}
+
+/** Precio de compra por producto para el listado (product_id → centavos). Sin costs.read: vacío, sin consultar. */
+export async function listProductCosts(): Promise<Record<string, number>> {
+  if (isSupabaseMode()) return unwrap(await listProductCostsRemote());
+  if (!allowed("costs.read")) return {};
+  return Object.fromEntries(db().productCosts.map((row) => [row.productId, row.estimatedCostCents]));
 }
 
 export async function setProductCost(productId: string, input: ProductCostInput): Promise<ServiceResult> {

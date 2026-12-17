@@ -41,6 +41,16 @@ export type RuleCode =
   | "ownerProtected"
   | "ownerRoleLocked"
   | "selfAction"
+  // Usuarios
+  | "roleNotAssignable"
+  | "emailInUse"
+  | "userInactive"
+  | "permissionReserved"
+  | "permissionRequired"
+  | "linkInvalid"
+  | "passwordWeak"
+  | "passwordMismatch"
+  | "rateLimited"
   | "invalidValue"
   | "notPaymentDue"
   | "deliveryNotAssignable"
@@ -68,6 +78,10 @@ export type RuleCode =
   | "imageTooLarge"
   | "uploadFailed"
   | "pricesForbidden"
+  | "publishForbidden"
+  | "priceRequired"
+  | "productNotPublished"
+  | "alreadyPublished"
   | "schemaPending";
 
 export type RuleParams = Record<string, string | number>;

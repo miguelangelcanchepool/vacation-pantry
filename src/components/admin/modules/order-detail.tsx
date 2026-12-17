@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { useAdminCan, useAdminRole } from "@/components/admin/runtime";
+import { useAdminCan } from "@/components/admin/runtime";
 import { useLocale, useTranslations } from "next-intl";
 import { Badge } from "@/components/admin/ui/badge";
 import { Button, ButtonLink } from "@/components/admin/ui/button";
@@ -41,6 +41,15 @@ import {
   ZoneLabel,
 } from "./shared";
 
+/**
+ * Pedidos anteriores guardaban la estancia del huésped. El checkout actual ya
+ * no la pide y guarda llegada = salida = fecha de entrega (la base las exige):
+ * en ese caso no hay estancia que mostrar.
+ */
+function hasCapturedStay(order: { arrivalDate: string; departureDate: string; deliveryDate: string }): boolean {
+  return !(order.arrivalDate === order.deliveryDate && order.departureDate === order.deliveryDate);
+}
+
 const ITEM_TONE = { pending: "neutral", purchased: "success", unavailable: "warning", substituted: "info", removed: "danger" } as const;
 
 export function OrderDetailView({ orderNumber }: { orderNumber: string }) {
@@ -48,7 +57,6 @@ export function OrderDetailView({ orderNumber }: { orderNumber: string }) {
   const locale = useLocale();
   const money = useMoney();
   const text = useLocalized();
-  const role = useAdminRole();
   const adminCan = useAdminCan();
   const { data, loading } = useServiceQuery(() => ordersService.getOrderDetail(orderNumber), orderNumber);
   const action = useServiceAction();
@@ -66,7 +74,7 @@ export function OrderDetailView({ orderNumber }: { orderNumber: string }) {
   }
 
   const { order, items } = data;
-  const transitions = manualTransitions(order.status, role);
+  const transitions = manualTransitions(order.status, adminCan);
   const operating = order.status === "preparing" || order.status === "awaiting_substitution_approval";
   const canOperate = adminCan("orders.operate");
   const openSubstitution = (item: OrderItem) => data.substitutions.find((request) => request.orderItemId === item.id && request.status === "pending");
@@ -284,15 +292,17 @@ export function OrderDetailView({ orderNumber }: { orderNumber: string }) {
                 <span className="block text-xs text-ocean-900/60">{order.customerEmail}</span>
                 <span className="block text-xs text-ocean-900/60">{order.customerPhone}</span>
               </Detail>
-              <Detail label={t("orders.guests")}>{order.guests}</Detail>
+              {order.guests !== null && <Detail label={t("orders.guests")}>{order.guests}</Detail>}
               <Detail label={t("orders.property")}>
                 {order.propertyName}
                 <span className="block text-xs text-ocean-900/60">{order.deliveryAddress}</span>
                 {!isSupabaseMode() && <span className="block text-xs text-ocean-900/60"><ZoneLabel zone={order.zone} /></span>}
               </Detail>
-              <Detail label={t("orders.stay")}>
-                {formatDay(order.arrivalDate, locale)} – {formatDay(order.departureDate, locale)}
-              </Detail>
+              {hasCapturedStay(order) && (
+                <Detail label={t("orders.stay")}>
+                  {formatDay(order.arrivalDate, locale)} – {formatDay(order.departureDate, locale)}
+                </Detail>
+              )}
               {order.deliveryInstructions && <div className="sm:col-span-2"><Detail label={t("orders.instructions")}>{order.deliveryInstructions}</Detail></div>}
               {data.directoryEntry?.accessNotes && (
                 <div className="sm:col-span-2">

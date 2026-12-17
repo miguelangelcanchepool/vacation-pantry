@@ -15,10 +15,6 @@ const valid = () => ({
   stay: {
     propertyName: "Casa Coral",
     deliveryAddress: "Calle 1, Tulum",
-    arrivalDate: "2026-12-20",
-    arrivalTime: "15:30",
-    departureDate: "2026-12-27",
-    guests: 4,
     instructions: "",
   },
   deliveryDate: "2026-12-19",
@@ -41,10 +37,20 @@ describe("validateCheckoutInput", () => {
     assert.equal(result.value.stay.instructions, null);
   });
 
-  it("rechaza salida antes de llegada", () => {
-    const input = valid();
-    input.stay.departureDate = "2026-12-19";
-    assert.deepEqual(validateCheckoutInput(input), { ok: false, field: "departure" });
+  it("no pide llegada, salida, hora ni huéspedes y descarta esos campos si llegan", () => {
+    const result = validateCheckoutInput({
+      ...valid(),
+      stay: { ...valid().stay, arrivalDate: "no-es-fecha", departureDate: "2000-01-01", arrivalTime: "99:99", guests: 999 },
+    });
+    assert.equal(result.ok, true);
+    if (!result.ok) return;
+    assert.deepEqual(result.value.stay, { propertyName: "Casa Coral", deliveryAddress: "Calle 1, Tulum", instructions: null });
+  });
+
+  it("sigue exigiendo alojamiento, dirección y fecha de entrega", () => {
+    assert.deepEqual(validateCheckoutInput({ ...valid(), stay: { ...valid().stay, deliveryAddress: " " } }), { ok: false, field: "address" });
+    assert.deepEqual(validateCheckoutInput({ ...valid(), stay: { ...valid().stay, propertyName: "" } }), { ok: false, field: "property" });
+    assert.deepEqual(validateCheckoutInput({ ...valid(), deliveryDate: "" }), { ok: false, field: "deliveryDate" });
   });
 
   it("exige canal de comprobante para transferencia", () => {
@@ -82,8 +88,6 @@ describe("eligibleSlots (V2 6.2)", () => {
   const base = {
     slots: [morning, weekdaysOnly],
     blackoutDates: [] as string[],
-    arrivalDate: "2026-12-11",
-    departureDate: "2026-12-20",
     minLeadHours: 24,
     // 10 dic. 15:00 en Cancún = 20:00 UTC (ejemplo de V2 6.2)
     now: "2026-12-10T20:00:00.000Z",
@@ -97,11 +101,11 @@ describe("eligibleSlots (V2 6.2)", () => {
     );
   });
 
-  it("respeta días de la semana, días bloqueados y la estancia", () => {
+  it("respeta días de la semana y días bloqueados, sin límite por estancia", () => {
     assert.equal(isoWeekday("2026-12-14"), 1);
     assert.deepEqual(eligibleSlots({ ...base, deliveryDate: "2026-12-14" }).map((slot) => slot.id), ["m", "w"]);
     assert.deepEqual(eligibleSlots({ ...base, deliveryDate: "2026-12-14", blackoutDates: ["2026-12-14"] }), []);
-    assert.deepEqual(eligibleSlots({ ...base, deliveryDate: "2026-12-21" }), []);
+    assert.deepEqual(eligibleSlots({ ...base, deliveryDate: "2026-12-21" }).map((slot) => slot.id), ["m", "w"]);
   });
 });
 
@@ -109,5 +113,22 @@ describe("databaseErrorCode", () => {
   it("extrae el código del mensaje de la base", () => {
     assert.equal(databaseErrorCode("product_unavailable: 0b5d…"), "product_unavailable");
     assert.equal(databaseErrorCode(undefined), "unknown");
+  });
+});
+
+describe("Pedido sin estancia: datos que se envían a la base", () => {
+  it("fija llegada y salida en la fecha de entrega, sin hora ni huéspedes", async () => {
+    const { readFileSync } = await import("node:fs");
+    const source = readFileSync(new URL("../src/lib/checkout/actions.ts", import.meta.url), "utf8");
+    assert.match(source, /arrival_date: input.deliveryDate,/);
+    assert.match(source, /departure_date: input.deliveryDate,/);
+    assert.match(source, /arrival_time: null,/);
+    assert.match(source, /guests: null,/);
+  });
+
+  it("el formulario ya no tiene campos de llegada, salida, hora ni huéspedes", async () => {
+    const { readFileSync } = await import("node:fs");
+    const source = readFileSync(new URL("../src/components/checkout/checkout-flow.tsx", import.meta.url), "utf8");
+    for (const name of ["arrival", "departure", "arrivalTime", "guests"]) assert.doesNotMatch(source, new RegExp(`name="${name}"`));
   });
 });

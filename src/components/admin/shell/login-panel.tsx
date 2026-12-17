@@ -8,7 +8,7 @@ import { Icon } from "@/components/admin/ui/icon";
 import { Notice } from "@/components/admin/ui/layout";
 import { LocaleSwitcher } from "@/components/locale-switcher";
 import { Link } from "@/i18n/navigation";
-import { ADMIN_ROLES } from "@/lib/admin/permissions";
+import { DEMO_ROLES } from "@/lib/admin/permissions";
 
 /**
  * Pantalla de acceso. El formulario real (Supabase Auth + MFA) aún no está
@@ -74,7 +74,7 @@ export function LoginPanel() {
           <div className="mt-6 rounded-2xl border border-dashed border-ocean-900/20 p-5">
             <p className="text-center text-sm font-semibold text-ocean-950">{t("login.demoTitle")}</p>
             <div className="mt-4 grid gap-3 sm:grid-cols-2">
-              {ADMIN_ROLES.map((role) => (
+              {DEMO_ROLES.map((role) => (
                 <Link
                   key={role}
                   href="/admin"

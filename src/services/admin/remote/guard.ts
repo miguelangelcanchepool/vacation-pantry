@@ -81,6 +81,26 @@ const DB_RULE_CODES: Record<string, RuleCode> = {
   invalidQuantity: "invalidQuantity",
   substitutionNotPending: "substitutionNotPending",
   substitutionExpired: "substitutionExpired",
+  // Módulo Usuarios (20261210002100)
+  owner_role_locked: "ownerRoleLocked",
+  owner_protected: "ownerProtected",
+  self_action_forbidden: "selfAction",
+  role_not_assignable: "roleNotAssignable",
+  role_not_configurable: "forbidden",
+  email_in_use: "emailInUse",
+  email_locked: "forbidden",
+  user_not_found: "notFound",
+  user_inactive: "userInactive",
+  link_not_found: "notFound",
+  link_invalid: "linkInvalid",
+  permission_reserved: "permissionReserved",
+  permission_required: "permissionRequired",
+  invalid_value: "invalidValue",
+  rate_limited: "rateLimited",
+  // Catálogo con aprobación (20261210002200)
+  prices_forbidden: "pricesForbidden",
+  publish_forbidden: "publishForbidden",
+  product_published: "alreadyPublished",
 };
 
 /** Error de una función RPC: usa el código de la base si se conoce. */

@@ -89,6 +89,7 @@ export function CatalogImport({ open, onClose }: { open: boolean; onClose: () =>
         <ul className="list-disc space-y-1 pl-5 text-ocean-900/70">
           <li>{t("catalogImport.ruleUpdate")}</li>
           <li>{t("catalogImport.ruleProducts")}</li>
+          <li>{t("catalogImport.rulePrices")}</li>
           <li>{t("catalogImport.ruleTax")}</li>
           <li>{t("catalogImport.rulePhotos")}</li>
         </ul>

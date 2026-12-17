@@ -3,6 +3,12 @@
  * producto independiente: cada tamaño o presentación va en su propia fila,
  * con su SKU, precio y unidad (no hay variantes).
  *
+ * Precios (en pesos, con hasta 2 decimales; se guardan en centavos):
+ * - price_mxn: precio de venta al público (el que ya usa la tienda).
+ * - purchase_price_mxn: precio de compra al proveedor (opcional, nunca
+ *   negativo). Se guarda en el costo privado del producto
+ *   (product_cost_estimates): nunca llega a la tienda. Vacío = no se toca.
+ *
  * Código puro (sin base de datos) para poder probarlo; la importación la hace
  * el servidor con la sesión del administrador.
  *
@@ -24,6 +30,7 @@ export const CATALOG_CSV_COLUMNS = [
   "unit_label_en",
   "price_mxn",
   "compare_at_price_mxn",
+  "purchase_price_mxn",
   "brand",
   "description_es",
   "description_en",
@@ -46,15 +53,14 @@ export const OPTIONAL_COLUMNS = [
   "availability",
   "is_active",
   "sort_order",
-  "estimated_cost_mxn",
-  "preferred_supplier",
 ] as const;
 export type OptionalColumn = (typeof OPTIONAL_COLUMNS)[number];
 
 /**
  * Columnas del archivo exportado. `id` identifica el producto al reimportar;
- * el precio de compra (costo estimado) va junto al de venta para revisarlos
- * lado a lado. Las columnas de costo solo se exportan con costs.read.
+ * el precio de compra va junto al de venta para revisarlos lado a lado y solo
+ * se exporta con costs.read. El proveedor preferido no se exporta: la
+ * importación lo conserva.
  */
 export const CATALOG_EXPORT_COLUMNS = [
   "id",
@@ -66,7 +72,7 @@ export const CATALOG_EXPORT_COLUMNS = [
   "name_en",
   "unit_label_es",
   "unit_label_en",
-  "estimated_cost_mxn",
+  "purchase_price_mxn",
   "price_mxn",
   "compare_at_price_mxn",
   "brand",
@@ -76,12 +82,11 @@ export const CATALOG_EXPORT_COLUMNS = [
   "availability",
   "is_active",
   "sort_order",
-  "preferred_supplier",
 ] as const;
 export type CatalogExportColumn = (typeof CATALOG_EXPORT_COLUMNS)[number];
 
-/** Columnas privadas del costo estimado (product_cost_estimates). */
-export const COST_COLUMNS: readonly CatalogExportColumn[] = ["estimated_cost_mxn", "preferred_supplier"];
+/** Columnas privadas del costo (product_cost_estimates). */
+export const COST_COLUMNS: readonly CatalogExportColumn[] = ["purchase_price_mxn"];
 
 export const REQUIRED_COLUMNS = [
   "sku",
@@ -96,6 +101,15 @@ export const REQUIRED_COLUMNS = [
 
 export const MAX_IMPORT_ROWS = 1000;
 
+/** Nombres alternativos aceptados en el encabezado (sale_price = price_mxn). */
+const COLUMN_ALIASES: Record<string, string> = {
+  sale_price: "price_mxn",
+  sale_price_mxn: "price_mxn",
+  purchase_price: "purchase_price_mxn",
+  // Nombre usado por la primera versión de la exportación.
+  estimated_cost_mxn: "purchase_price_mxn",
+};
+
 export type CatalogImportRow = {
   line: number;
   /** Identificador del producto (archivo exportado); `null` en altas o archivos sin columna id. */
@@ -109,8 +123,11 @@ export type CatalogImportRow = {
   taxProfileCode: string;
   name: { es: string; en: string };
   unitLabel: { es: string; en: string };
-  priceCents: number;
+  /** `null` solo en filas con id: borrador sin precio (se conserva sin precio). */
+  priceCents: number | null;
   compareAtPriceCents: number | null;
+  /** Precio de compra al proveedor; null = la fila no lo trae (no se modifica). */
+  purchasePriceCents: number | null;
   brand: string | null;
   description: { es: string; en: string };
   maxPerOrder: number | null;
@@ -120,9 +137,6 @@ export type CatalogImportRow = {
   isActive: boolean | null;
   /** `null`: celda vacía (se conserva el orden actual; en altas, 0). */
   sortOrder: number | null;
-  /** Precio de compra en centavos; `null`: celda vacía (no se modifica). */
-  estimatedCostCents: number | null;
-  preferredSupplier: string | null;
   /** Columnas opcionales presentes en el archivo: las demás no se tocan. */
   provided: OptionalColumn[];
 };
@@ -220,7 +234,12 @@ export function readCatalogRows(table: string[][]): { rows: CatalogImportRow[]; 
   const rows: CatalogImportRow[] = [];
   if (table.length === 0) return { rows, errors: [{ line: 1, sku: null, code: "emptyFile" }] };
 
-  const header = table[0].map((cell) => cell.trim().toLowerCase());
+  const header = table[0].map((cell) => {
+    const name = cell.trim().toLowerCase();
+    return COLUMN_ALIASES[name] ?? name;
+  });
+  const repeated = header.find((name, index) => name !== "" && header.indexOf(name) !== index);
+  if (repeated) return { rows, errors: [{ line: 1, sku: null, code: "duplicateColumn", column: repeated }] };
   for (const column of REQUIRED_COLUMNS) {
     if (!header.includes(column)) errors.push({ line: 1, sku: null, code: "missingColumn", column });
   }
@@ -250,7 +269,11 @@ export function readCatalogRows(table: string[][]): { rows: CatalogImportRow[]; 
       seenSku.add(sku.toUpperCase());
     }
 
-    for (const column of REQUIRED_COLUMNS) if (column !== "sku" && !get(column)) return fail("required", column);
+    // Con id, el precio de venta puede venir vacío: borrador sin precio (migración catalog_review).
+    for (const column of REQUIRED_COLUMNS) {
+      if (column === "sku" || (column === "price_mxn" && id)) continue;
+      if (!get(column)) return fail("required", column);
+    }
 
     const slugGiven = get("slug") !== "";
     const slug = get("slug") || slugify(`${get("name_es")} ${get("unit_label_es")}`).slice(0, 80);
@@ -258,11 +281,15 @@ export function readCatalogRows(table: string[][]): { rows: CatalogImportRow[]; 
     if (seenSlug.has(slug)) return fail("duplicateInFile", "slug");
     seenSlug.add(slug);
 
-    const priceCents = parsePriceToCents(get("price_mxn"));
-    if (priceCents === null || priceCents <= 0) return fail("invalidValue", "price_mxn");
+    const priceRaw = get("price_mxn");
+    const priceCents = priceRaw ? parsePriceToCents(priceRaw) : null;
+    if (priceRaw && (priceCents === null || priceCents <= 0)) return fail("invalidValue", "price_mxn");
     const compareRaw = get("compare_at_price_mxn");
     const compareAtPriceCents = compareRaw ? parsePriceToCents(compareRaw) : null;
-    if (compareRaw && (compareAtPriceCents === null || compareAtPriceCents <= priceCents)) return fail("invalidValue", "compare_at_price_mxn");
+    if (compareRaw && (compareAtPriceCents === null || priceCents === null || compareAtPriceCents <= priceCents)) return fail("invalidValue", "compare_at_price_mxn");
+    const purchaseRaw = get("purchase_price_mxn");
+    const purchasePriceCents = purchaseRaw ? parsePriceToCents(purchaseRaw) : null;
+    if (purchaseRaw && purchasePriceCents === null) return fail("invalidValue", "purchase_price_mxn");
 
     const maxRaw = get("max_per_order");
     const maxPerOrder = maxRaw ? Number(maxRaw) : null;
@@ -279,11 +306,6 @@ export function readCatalogRows(table: string[][]): { rows: CatalogImportRow[]; 
     const sortOrder = sortRaw ? Number(sortRaw) : null;
     if (sortOrder !== null && (!Number.isInteger(sortOrder) || Math.abs(sortOrder) > 1_000_000)) return fail("invalidValue", "sort_order");
 
-    // Precio de compra: 0 es válido; vacío = no se modifica.
-    const costRaw = get("estimated_cost_mxn");
-    const estimatedCostCents = costRaw ? parsePriceToCents(costRaw) : null;
-    if (costRaw && estimatedCostCents === null) return fail("invalidValue", "estimated_cost_mxn");
-
     rows.push({
       line,
       id,
@@ -296,14 +318,13 @@ export function readCatalogRows(table: string[][]): { rows: CatalogImportRow[]; 
       unitLabel: { es: get("unit_label_es"), en: get("unit_label_en") },
       priceCents,
       compareAtPriceCents,
+      purchasePriceCents,
       brand: get("brand") || null,
       description: { es: get("description_es"), en: get("description_en") },
       maxPerOrder,
       availability: availabilityRaw === "" ? null : (availabilityRaw as CatalogImportRow["availability"]),
       isActive: activeRaw === "" ? null : BOOL_TRUE.has(activeRaw),
       sortOrder,
-      estimatedCostCents,
-      preferredSupplier: get("preferred_supplier") || null,
       provided,
     });
   });
@@ -326,6 +347,7 @@ export function catalogCsvTemplate(): string {
     "600 ml",
     "14.50",
     "",
+    "9.80",
     "Ciel",
     "",
     "",
@@ -349,7 +371,8 @@ export type CatalogExportProduct = {
   taxProfileCode: string;
   name: { es: string; en: string };
   unitLabel: { es: string; en: string };
-  priceCents: number;
+  /** `null`: borrador sin precio. */
+  priceCents: number | null;
   compareAtPriceCents: number | null;
   brand: string | null;
   description: { es: string | null; en: string | null };
@@ -357,9 +380,8 @@ export type CatalogExportProduct = {
   availability: string;
   isActive: boolean;
   sortOrder: number;
-  /** `undefined`: la cuenta no puede leer costos (no se exportan esas columnas). */
-  estimatedCostCents?: number | null;
-  preferredSupplier?: string | null;
+  /** Precio de compra; `undefined`: la cuenta no puede leer costos (no se exporta la columna). */
+  purchasePriceCents?: number | null;
 };
 
 /** Escapa una celda: comillas si trae separador, comillas, saltos o espacios en los extremos. */
@@ -385,8 +407,8 @@ export function buildCatalogCsv(products: CatalogExportProduct[], options: { inc
       case "name_en": return product.name.en;
       case "unit_label_es": return product.unitLabel.es;
       case "unit_label_en": return product.unitLabel.en;
-      case "estimated_cost_mxn": return product.estimatedCostCents == null ? "" : centsToPrice(product.estimatedCostCents);
-      case "price_mxn": return centsToPrice(product.priceCents);
+      case "purchase_price_mxn": return product.purchasePriceCents == null ? "" : centsToPrice(product.purchasePriceCents);
+      case "price_mxn": return product.priceCents === null ? "" : centsToPrice(product.priceCents);
       case "compare_at_price_mxn": return product.compareAtPriceCents === null ? "" : centsToPrice(product.compareAtPriceCents);
       case "brand": return product.brand ?? "";
       case "description_es": return product.description.es ?? "";
@@ -395,7 +417,6 @@ export function buildCatalogCsv(products: CatalogExportProduct[], options: { inc
       case "availability": return product.availability;
       case "is_active": return product.isActive ? "1" : "0";
       case "sort_order": return String(product.sortOrder);
-      case "preferred_supplier": return product.preferredSupplier ?? "";
     }
   };
   const lines = [columns.join(","), ...products.map((product) => columns.map((column) => csvCell(value(product, column))).join(","))];

@@ -10,7 +10,7 @@ const handleI18n = createMiddleware(routing);
 /** /es/admin, /en/admin y sus subrutas. Captura el idioma y el resto de la ruta. */
 const ADMIN_PATH = new RegExp(`^/(${routing.locales.join("|")})/admin(?:/(.*))?$`);
 /** Rutas del portal accesibles sin sesión. */
-const PUBLIC_ADMIN_PATHS = new Set(["login"]);
+const PUBLIC_ADMIN_PATHS = new Set(["login", "acceso"]);
 
 /**
  * Proxy (antes "middleware" en Next.js < 16). Se ejecuta antes de cada página.

@@ -4,7 +4,10 @@ import { useLocale, useTranslations } from "next-intl";
 import { useAdminRuntime } from "@/components/admin/runtime";
 import { Card, EmptyState, StatCard } from "@/components/admin/ui/layout";
 import { Icon, type IconName } from "@/components/admin/ui/icon";
-import { Link } from "@/i18n/navigation";
+import { useEffect } from "react";
+import { navGroups } from "@/components/admin/shell/nav-config";
+import { Link, useRouter } from "@/i18n/navigation";
+import type { Permission } from "@/lib/admin/permissions";
 import { formatDateTime, formatDay, formatTimeRange, formatUsdApprox } from "@/lib/admin/format";
 import { ORDER_STATUSES } from "@/lib/admin/statuses";
 import { dashboardService, useServiceQuery, type DashboardAlert } from "@/services/admin";
@@ -29,7 +32,21 @@ const ALERT_HREF: Record<DashboardAlert["kind"], string> = {
 
 /** Dashboard: datos reales disponibles en Supabase; datos ficticios en demo. */
 export function DashboardView() {
-  return useAdminRuntime().mode === "supabase" ? <LiveDashboardView /> : <DemoDashboardView />;
+  const runtime = useAdminRuntime();
+  if (runtime.mode === "supabase" && !runtime.account.permissions.includes("reports.read")) {
+    return <StartRedirect permissions={runtime.account.permissions} />;
+  }
+  return runtime.mode === "supabase" ? <LiveDashboardView /> : <DemoDashboardView />;
+}
+
+/** Roles sin reportes (Encargado, Operador): empiezan en su primera sección. */
+function StartRedirect({ permissions }: { permissions: Permission[] }) {
+  const router = useRouter();
+  const first = navGroups.flatMap((group) => group.items).find((item) => item.href !== "/admin" && permissions.includes(item.permission));
+  useEffect(() => {
+    if (first) router.replace(first.href);
+  }, [first, router]);
+  return <Loading />;
 }
 
 function DemoDashboardView() {

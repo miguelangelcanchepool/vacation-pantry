@@ -14,8 +14,14 @@ import { checkUserAction } from "@/lib/business-rules";
 import { DEMO_ACTOR_BY_ROLE } from "@/services/admin/_demo/seed";
 import { auditService, isSupabaseMode, usersService, useServiceAction, useServiceQuery, type AdminUser, type AuditRow } from "@/services/admin";
 import { FilterBar, Loading, ModuleFrame, RuleError, useRuleMessage } from "./shared";
+import { LiveUsersView } from "./users-live";
 
+/** Usuarios: módulo real en Supabase; lista en memoria en la demostración. */
 export function UsersView() {
+  return isSupabaseMode() ? <LiveUsersView /> : <DemoUsersView />;
+}
+
+function DemoUsersView() {
   const t = useTranslations("Admin");
   const locale = useLocale();
   const ruleMessage = useRuleMessage();
@@ -55,8 +61,8 @@ export function UsersView() {
   ];
 
   return (
-    <ModuleFrame module="users" notice={<Notice>{t(isSupabaseMode() ? "users.noteLive" : "users.note")}</Notice>}
-      actions={isSupabaseMode() ? undefined : <Button icon="plus" onClick={() => setInviting(true)}>{t("users.invite")}</Button>}>
+    <ModuleFrame module="users" notice={<Notice>{t("users.note")}</Notice>}
+      actions={<Button icon="plus" onClick={() => setInviting(true)}>{t("users.invite")}</Button>}>
       <RuleError error={action.error} />
       <Card padded={false}>
         {!data ? <Loading /> : <DataTable caption={t("modules.users.title")} columns={columns} rows={data} rowKey={(row) => row.id} />}

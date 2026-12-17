@@ -1,18 +1,17 @@
 "use server";
 
 /**
- * Cupones, clientes, villas, administradores y auditoría en modo Supabase.
- * Todo con la sesión del administrador (RLS). Invitar administradores
- * requiere la API de Auth con la llave secreta: queda pendiente.
+ * Cupones, clientes, villas y auditoría en modo Supabase.
+ * Todo con la sesión del administrador (RLS).
  */
 import { updateTag } from "next/cache";
 import { slugify } from "@/lib/business-rules";
 import { isCatalogImagePath } from "../catalog-shared";
-import { checkCouponDefinition, checkUserAction, couponLifecycle, type CouponRules } from "@/lib/business-rules";
+import { checkCouponDefinition, couponLifecycle, type CouponRules } from "@/lib/business-rules";
 import type { AuditRow } from "../audit";
 import type { CouponRow } from "../coupons";
 import type { CustomerRow } from "../people";
-import type { AdminUser, AuditAction, PartnerVilla, ServiceResult } from "../types";
+import type { AuditAction, PartnerVilla, ServiceResult } from "../types";
 import { dbFailure, ok, remoteContext, rpcFailure } from "./guard";
 import { mapCoupon, mapCustomer, mapOrder, nameLookup, type Row } from "./order-mappers";
 
@@ -251,50 +250,7 @@ export async function moveVillaRemote(villaId: string, direction: -1 | 1): Promi
   return ok(undefined);
 }
 
-// ---------------------------------------------------------------------------
-// Administradores
-// ---------------------------------------------------------------------------
-
-export async function listUsersRemote(): Promise<ServiceResult<AdminUser[]>> {
-  const context = await remoteContext("users.manage");
-  if (!context.ok) return context.failure;
-  const { data, error } = await context.supabase
-    .from("admin_users")
-    .select("id, full_name, email, is_active, last_seen_at, created_at, user_roles(role_code)")
-    .order("full_name");
-  if (error) return dbFailure(error, "listUsers");
-  const users = (data as Row[]).map((row) => ({
-    id: String(row.id),
-    fullName: String(row.full_name),
-    email: String(row.email),
-    role: ((row.user_roles as Row[] | null)?.some((role) => role.role_code === "owner") ? "owner" : "admin") as AdminUser["role"],
-    isActive: Boolean(row.is_active),
-    lastSeenAt: (row.last_seen_at as string | null) ?? null,
-    createdAt: String(row.created_at),
-  }));
-  return ok(users.sort((a, b) => (a.role === b.role ? a.fullName.localeCompare(b.fullName) : a.role === "owner" ? -1 : 1)));
-}
-
-/** Activa o desactiva un admin. Los owners están protegidos por la base (0600). */
-export async function setUserActiveRemote(userId: string, isActive: boolean): Promise<ServiceResult> {
-  const context = await remoteContext("users.manage");
-  if (!context.ok) return context.failure;
-  if (!UUID.test(userId)) return { ok: false, code: "invalidValue" };
-  const { supabase, account } = context;
-  const target = await supabase.from("admin_users").select("id, user_roles(role_code)").eq("id", userId).maybeSingle();
-  if (target.error) return dbFailure(target.error, "setUserActive/read");
-  if (!target.data) return { ok: false, code: "notFound" };
-  const role = ((target.data.user_roles as Row[] | null) ?? []).some((item) => item.role_code === "owner") ? "owner" : "admin";
-  const rule = checkUserAction({
-    actorRole: account.role,
-    actorId: account.id,
-    action: isActive ? "activate" : "deactivate",
-    target: { id: userId, role },
-  });
-  if (!rule.ok) return { ok: false, code: rule.code };
-  const { error } = await supabase.from("admin_users").update({ is_active: isActive }).eq("id", userId);
-  return error ? rpcFailure(error, "setUserActive") : ok(undefined);
-}
+// Los administradores viven en ./users.ts (módulo Usuarios).
 
 // ---------------------------------------------------------------------------
 // Auditoría

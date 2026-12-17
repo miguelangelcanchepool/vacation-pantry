@@ -7,7 +7,7 @@ import { useAdminRuntime, type AdminSessionView } from "@/components/admin/runti
 import { Icon } from "@/components/admin/ui/icon";
 import { LocaleSwitcher } from "@/components/locale-switcher";
 import { Link } from "@/i18n/navigation";
-import { ADMIN_ROLES } from "@/lib/admin/permissions";
+import { DEMO_ROLES } from "@/lib/admin/permissions";
 
 /** Encabezado superior: menú móvil, idioma y usuario (rol simulado en demo, cuenta real en Supabase). */
 export function Topbar({ onOpenMenu }: { onOpenMenu: () => void }) {
@@ -46,7 +46,7 @@ function DemoUser() {
     <>
       <fieldset className="flex items-center rounded-full border border-ocean-900/15 bg-white/70 p-0.5">
         <legend className="sr-only">{t("shell.roleSwitcher")}</legend>
-        {ADMIN_ROLES.map((option) => {
+        {DEMO_ROLES.map((option) => {
           const active = option === role;
           return (
             <button
