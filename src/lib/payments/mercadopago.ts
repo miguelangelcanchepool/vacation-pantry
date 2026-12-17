@@ -133,13 +133,13 @@ export class MercadoPagoProvider implements PaymentProvider {
       statement_descriptor: "VACATIONPANTRY",
       ...(input.expiresAt ? { expires: true, expiration_date_to: input.expiresAt } : {}),
     };
-    const preference = await this.request<{ id: string; init_point: string; sandbox_init_point?: string }>(
+    const preference = await this.request<{ id: string; init_point: string }>(
       "/checkout/preferences",
       { method: "POST", body: JSON.stringify(body), idempotencyKey: input.idempotencyKey },
     );
-    const redirectUrl =
-      this.config.environment === "sandbox" && preference.sandbox_init_point ? preference.sandbox_init_point : preference.init_point;
-    return { checkoutId: preference.id, redirectUrl };
+    // Checkout Pro con credenciales del vendedor de prueba (APP_USR) usa init_point
+    // también en pruebas; sandbox_init_point no corresponde a ese flujo.
+    return { checkoutId: preference.id, redirectUrl: preference.init_point };
   }
 
   async getPayment(providerPaymentId: string): Promise<ProviderPayment> {

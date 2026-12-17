@@ -9,7 +9,8 @@ import { getCustomerOrder } from "@/lib/orders/customer";
 import { expireOverdueOrders } from "@/lib/orders/expiry";
 import { isStoreDemo } from "@/lib/store/data-source";
 import { createSupabaseSecretClient } from "@/lib/supabase/admin";
-import { enabledPaymentMethods, hashAccessToken, siteUrl, trackingPath } from "./server";
+import { mercadoPagoNotificationUrl, mercadoPagoReturnUrl } from "@/lib/payments/callback-urls";
+import { enabledPaymentMethods, hashAccessToken, trackingPath } from "./server";
 import type { PlaceOrderResult } from "./types";
 import { databaseErrorCode, validateCheckoutInput } from "./validation";
 
@@ -58,8 +59,8 @@ async function startMercadoPagoCheckout(input: {
     totalCents: input.order.totalCents,
     payerEmail: input.payerEmail,
     idempotencyKey: input.payment.idempotencyKey,
-    returnUrl: `${siteUrl()}${input.returnPath}`,
-    notificationUrl: `${siteUrl()}/api/webhooks/mercadopago`,
+    returnUrl: mercadoPagoReturnUrl(input.returnPath),
+    notificationUrl: mercadoPagoNotificationUrl(),
     expiresAt: input.order.paymentDueAt,
   });
   await secret.rpc("store_set_payment_checkout", { p_payment_id: input.payment.id, p_checkout_id: session.checkoutId });
